@@ -2,8 +2,9 @@ import {
   tdb, tbus, emitTraining, saveTraining, uid, roundW,
   newExercise, newDay, findDay, suggestedDayId, sortedSessions, lastResultFor, stallCount,
   startSession, cancelSession, finishSession, deleteSession, evaluate,
-  bestSet, historyByName, exerciseNames, normName,
+  bestSet, historyByName, exerciseNames, normName, restFor,
 } from "./store.js";
+import { startRest, stopRest } from "./rest.js";
 import { latestOf } from "../metrics.js";
 import { fmtNum, fmtDate, todayISO } from "../util.js";
 import { drawLineChart } from "../ui/chart.js";
@@ -14,6 +15,7 @@ const esc = s => String(s??"").replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;","
 const kg = w => fmtNum(w)+" kg";
 const scheme = ex => `${ex.sets} × ${ex.repMin===ex.repMax ? ex.repMin : ex.repMin+"–"+ex.repMax}`;
 const bodyKg = () => latestOf("weight")?.v ?? null;
+const fmtRest = s => Math.floor(s/60)+":"+String(s%60).padStart(2,"0");
 const loadLabel = r => r.bodyweight ? (r.weight ? `KG + ${kg(r.weight)}` : "Körpergewicht") : kg(r.weight);
 
 let pickedDay = null;       // im Start-Panel gewählter Tag
@@ -78,7 +80,7 @@ function renderSession(box){
       <h2>${esc(a.dayName)}</h2>
       <span class="sub">${fmtDate(a.date)} · läuft</span>
     </div>
-    <p class="session-help">Pro Satz <b>+</b> tippen trägt das Ziel ein, dann mit − / + anpassen. Satz nicht sauber? Auf <b>Sauber</b> tippen.</p>
+    <p class="session-help">Pro Satz <b>+</b> tippen trägt das Ziel ein, dann mit − / + anpassen. Satz nicht sauber? Auf <b>Sauber</b> tippen. Nach jedem Satz startet der Pausentimer.</p>
     <div class="ex-list" id="exList"></div>
     <div class="form-actions">
       <button type="button" class="btn ghost" id="tCancel">Abbrechen</button>
@@ -89,12 +91,13 @@ function renderSession(box){
 
   $("tCancel").onclick = ()=>{
     if(!confirm("Laufendes Training verwerfen? Eingetragene Sätze gehen verloren.")) return;
-    cancelSession(); renderToday();
+    cancelSession(); stopRest(); renderToday();
   };
   $("tFinish").onclick = ()=>{
     const open = a.exercises.some(r=>r.sets.some(s=>s.reps==null));
     if(open && !confirm("Nicht alle Sätze eingetragen. Trotzdem abschließen? Übungen mit fehlenden Sätzen werden nicht gesteigert.")) return;
     const res = finishSession();
+    stopRest();
     pickedDay = null;   // nächster Tag der Rotation wird vorgeschlagen
     showSummary(res);
     emitTraining();
@@ -110,7 +113,7 @@ function exerciseCard(r, idx){
   card.innerHTML = `
     <div class="ex-head">
       <h3>${esc(r.name)}</h3>
-      <span class="ex-scheme">${scheme({sets:r.sets.length, repMin:r.repMin, repMax:r.repMax})}</span>
+      <span class="ex-scheme">${scheme({sets:r.sets.length, repMin:r.repMin, repMax:r.repMax})}${restFor(r)>0?` · ${fmtRest(restFor(r))} Pause`:""}</span>
     </div>
     <div class="ex-load">
       <button type="button" class="step" data-w="-1" aria-label="Gewicht verringern">−</button>
@@ -144,12 +147,20 @@ function exerciseCard(r, idx){
       cleanBtn.classList.toggle("bad", !s.clean);
       cleanBtn.innerHTML = s.clean ? "✓ Sauber" : "✗ Unsauber";
     };
+    // Pause einmal pro Satz starten, sobald er eingetragen ist (nicht nach dem allerletzten Satz)
+    const rest = ()=>{
+      if(s.reps==null || s.rested) return;
+      s.rested = true;
+      if(tdb.active.exercises.every(x=>x.sets.every(y=>y.reps!=null))){ stopRest(); return; }
+      startRest(restFor(r), r.name);
+    };
     row.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{
       const d = +b.dataset.r;
       if(s.reps==null) s.reps = d>0 ? s.target : Math.max(0, s.target-1);
       else s.reps = Math.max(0, Math.min(99, s.reps+d));
-      sync(); update();
+      sync(); update(); rest();
     });
+    inp.addEventListener("change", rest);   // getippte Zahl: erst nach Abschluss der Eingabe
     inp.addEventListener("input", ()=>{
       const v = parseInt(inp.value, 10);
       s.reps = isNaN(v) ? null : Math.max(0, Math.min(99, v));
@@ -318,6 +329,7 @@ function exerciseEditor(day, ex, ei){
       ${n("repMax","Wdh. bis",1,1)}
       ${n("weight", ex.bodyweight?"Zusatz (kg)":"Gewicht (kg)",0.25)}
       ${n("increment","Steigerung (kg)",0.25)}
+      <div class="field"><label>Pause (Sek.)</label><input type="number" inputmode="numeric" step="15" min="0" data-k="restSec" value="${restFor(ex)}"></div>
     </div>
     <label class="check"><input type="checkbox" data-k="bodyweight" ${ex.bodyweight?"checked":""}> Körpergewichtsübung (Gewicht = Zusatzlast, nutzt dein Körpergewicht)</label>`;
 
@@ -330,6 +342,7 @@ function exerciseEditor(day, ex, ei){
       if(isNaN(v) || v<0) v = 0;
       if(k==="sets"||k==="repMin"||k==="repMax") v = Math.max(1, Math.round(v));
       if(k==="weight"||k==="increment") v = roundW(v);
+      if(k==="restSec") v = Math.min(900, Math.round(v));
       ex[k] = v;
       if(k==="repMin" && ex.repMax<v) ex.repMax = v;
       if(k==="repMax" && ex.repMin>v) ex.repMin = v;

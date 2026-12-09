@@ -117,7 +117,7 @@
       <div id="tHistory"></div>
     </div>
 
-    <p class="foot-note">Steigerung (doppelte Progression): Erreichst du in allen Sätzen das obere Ende des Wiederholungsbereichs und alle Sätze waren sauber, steigt das Gewicht beim nächsten Mal um den eingestellten Schritt. Bei festen Wiederholungen (z. B. 3 × 5) heißt das: alle Sätze geschafft. Fortschritt-Chart: geschätztes Maximum (1RM) nach Epley aus dem besten Satz.</p>
+    <p class="foot-note">Steigerung (doppelte Progression): Erreichst du in allen Sätzen das obere Ende des Wiederholungsbereichs und alle Sätze waren sauber, steigt das Gewicht beim nächsten Mal um den eingestellten Schritt. Bei festen Wiederholungen (z. B. 3 × 5) heißt das: alle Sätze geschafft. Pausentimer: Länge pro Übung im Plan einstellbar (0 = kein Timer). Fortschritt-Chart: geschätztes Maximum (1RM) nach Epley aus dem besten Satz.</p>
   </main>
 
 </div>
@@ -146,6 +146,23 @@
 </div>
 
 <div class="modal-bg" id="tSummary"><div class="modal" role="dialog" aria-modal="true"></div></div>
+
+<!-- Pausentimer (erscheint nach jedem eingetragenen Satz) -->
+<div class="rest-bar" id="restBar" role="timer" aria-label="Pausentimer" hidden data-noswipe>
+  <div class="rest-track"><div class="rest-fill" id="restFill"></div></div>
+  <div class="rest-row">
+    <div class="rest-main">
+      <span class="rest-time" id="restTime">0:00</span>
+      <span class="rest-label" id="restLabel">Pause</span>
+    </div>
+    <div class="rest-actions">
+      <button type="button" class="rest-btn" id="restMinus" aria-label="15 Sekunden weniger">−15</button>
+      <button type="button" class="rest-btn" id="restPlus" aria-label="15 Sekunden mehr">+15</button>
+      <button type="button" class="rest-btn" id="restSound" aria-pressed="true">Ton an</button>
+      <button type="button" class="rest-btn primary" id="restSkip">Weiter</button>
+    </div>
+  </div>
+</div>
 
 <div class="toast" id="toast"></div>
 

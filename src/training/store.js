@@ -9,7 +9,7 @@ export function emitTraining(){ tbus.dispatchEvent(new Event("change")); }
 export const tdb = load();
 
 function load(){
-  const def = { plan:{ days:[] }, sessions:[], active:null, seeded:false };
+  const def = { plan:{ days:[] }, sessions:[], active:null, seeded:false, rest:null, restSound:true };
   try{
     const d = JSON.parse(localStorage.getItem(TKEY));
     if(!d || typeof d!=="object") return def;
@@ -18,6 +18,8 @@ function load(){
       sessions: Array.isArray(d.sessions) ? d.sessions : [],
       active: d.active || null,
       seeded: !!d.seeded,
+      rest: d.rest || null,                 // laufende Pause {endAt,total,label}
+      restSound: d.restSound!==false,
     };
   }catch(e){ return def; }
 }
@@ -58,6 +60,15 @@ function seedIfEmpty(){
   tdb.seeded = true;
   saveTraining();
 }
+
+// Pausenlänge je Übung (Sekunden). Ohne eigene Angabe richtet sie sich nach dem
+// Wiederholungsbereich: schwere, kurze Sätze brauchen länger. 0 = kein Timer.
+export function defaultRest(ex){
+  if(ex.repMax<=6) return 180;
+  if(ex.repMax<=9) return 120;
+  return 90;
+}
+export const restFor = ex => ex.restSec!=null ? ex.restSec : defaultRest(ex);
 
 // ---------- Plan ----------
 export function newExercise(){
@@ -126,7 +137,7 @@ export function startSession(dayId, date){
   tdb.active = {
     id:uid(), date, dayId, dayName:day.name, startedAt:Date.now(),
     exercises: day.exercises.map(ex=>({
-      exId:ex.id, name:ex.name, weight:ex.weight, increment:ex.increment,
+      exId:ex.id, name:ex.name, weight:ex.weight, increment:ex.increment, restSec:restFor(ex),
       repMin:ex.repMin, repMax:ex.repMax, bodyweight:!!ex.bodyweight,
       sets: Array.from({length:ex.sets}, (_,i)=>({ reps:null, clean:true, target:targetReps(ex,i) })),
     })),

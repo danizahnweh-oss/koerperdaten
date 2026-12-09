@@ -14,6 +14,7 @@ import { initSettings } from "./ui/settings.js";
 import { initBodyScene, updateBodyData, setActiveRing, setScenePaused } from "./three/bodyScene.js";
 import { initTraining, renderTraining, redrawTrainingChart } from "./training/ui.js";
 import { initViews } from "./ui/view.js";
+import { initRest } from "./training/rest.js";
 
 function renderMeta(){
   document.getElementById("subline").textContent =
@@ -48,6 +49,7 @@ initSettings();
 initBodyScene();
 renderAll();
 initTraining();
+initRest();
 initViews(v=>{
   setScenePaused(v!=="body");
   if(v==="body") renderChart(); else redrawTrainingChart();  // Charts brauchen sichtbare Größe

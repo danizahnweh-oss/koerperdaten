@@ -43,6 +43,7 @@ tools/
   training/
     store.js            Trainingsplan, Einheiten, Progressionslogik
     ui.js               Training starten/loggen, Fortschritt, Plan-Editor, Verlauf
+    rest.js             Pausentimer (Countdown-Leiste, Ton, Bildschirm anlassen)
   styles/main.css       Design-System (Tokens, Hologramm-Optik)
 ```
 
@@ -74,6 +75,12 @@ Sätze markieren. Beim Abschließen steigt das Gewicht automatisch (doppelte Pro
 alle Sätze am oberen Ende des Wiederholungsbereichs **und** sauber → nächstes Mal
 +Steigerung. Löscht man eine Einheit, wird eine dadurch ausgelöste Steigerung zurückgenommen.
 Körpergewichtsübungen nutzen das zuletzt gemessene Körpergewicht.
+
+**Pausentimer:** Nach jedem eingetragenen Satz startet unten ein Countdown (außer nach dem
+letzten Satz der Einheit). Länge pro Übung im Plan einstellbar ("Pause (Sek.)", 0 = aus);
+ohne Angabe 3:00 bei bis zu 6 Wdh., 2:00 bei bis zu 9, sonst 1:30. Am Ende Ton und, wo der
+Browser es kann, Vibration; der Bildschirm bleibt während der Pause an. Bei gesperrtem
+Handy kann eine Webseite nicht klingeln, der Timer zeigt danach aber die richtige Zeit.
 
 ## Daten sichern
 
