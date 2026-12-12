@@ -227,6 +227,26 @@ td.note{color:var(--muted);max-width:200px;overflow:hidden;text-overflow:ellipsi
 
 /* ================= Training: Start ================= */
 .btn.big{min-height:46px;padding:0 20px;font-size:14.5px}
+.plan-switch{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.plan-opt{
+  min-height:44px;padding:0 16px;border-radius:999px;background:transparent;border:1px solid var(--line);
+  color:var(--muted);font-family:inherit;font-size:14px;font-weight:600;transition:color .15s,border-color .15s;
+}
+.plan-opt:hover{color:var(--text);border-color:var(--line-bright)}
+.plan-opt.active{color:var(--accent);border-color:var(--accent)}
+.plan-opt:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.plan-info{border:1px solid var(--line);border-radius:12px;margin-bottom:12px;font-size:13.5px}
+.plan-info summary{cursor:pointer;min-height:44px;padding:10px 14px;display:flex;align-items:center;gap:10px;list-style:none}
+.plan-info summary::-webkit-details-marker{display:none}
+.plan-info summary::before{content:"▸";color:var(--muted)}
+.plan-info[open] summary::before{content:"▾"}
+.plan-info summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:12px}
+.pi-short{display:block;color:var(--muted);font-size:12.5px}
+.pi-body{padding:0 16px 14px;max-width:72ch;line-height:1.5}
+.pi-body h3{font-size:13.5px;margin:12px 0 4px}
+.pi-body ul{margin:0;padding-left:18px;color:var(--muted)}
+.pi-body li{margin:3px 0}
+.ex-note{font-size:12.5px;color:var(--muted);margin-bottom:8px;line-height:1.45}
 .day-pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
 .day-card{
   text-align:left;background:var(--panel-2);border:1px solid var(--line);border-radius:12px;

@@ -42,6 +42,7 @@ tools/
     view.js             Umschalten Körper/Training (Tabs, Wischen, #training)
   training/
     store.js            Trainingsplan, Einheiten, Progressionslogik
+    plans.js            Mitgelieferte Pläne (Standard, Oberkörper-Fokus) und Hinweise
     ui.js               Training starten/loggen, Fortschritt, Plan-Editor, Verlauf
     rest.js             Pausentimer (Countdown-Leiste, Ton, Bildschirm anlassen)
   styles/main.css       Design-System (Tokens, Hologramm-Optik)
@@ -75,6 +76,10 @@ Sätze markieren. Beim Abschließen steigt das Gewicht automatisch (doppelte Pro
 alle Sätze am oberen Ende des Wiederholungsbereichs **und** sauber → nächstes Mal
 +Steigerung. Löscht man eine Einheit, wird eine dadurch ausgelöste Steigerung zurückgenommen.
 Körpergewichtsübungen nutzen das zuletzt gemessene Körpergewicht.
+
+**Pläne:** Im Start-Bereich zwischen "Standard" und "Oberkörper-Fokus" umschalten. Jeder Plan
+behält eigene Gewichte und Tagesfolge; der Plan-Editor bearbeitet den aktiven Plan. Verlauf und
+Fortschritt laufen über alle Pläne weiter. Gewicht 0 = noch offen, dann keine Steigerung.
 
 **Pausentimer:** Nach jedem eingetragenen Satz startet unten ein Countdown (außer nach dem
 letzten Satz der Einheit). Länge pro Übung im Plan einstellbar ("Pause (Sek.)", 0 = aus);

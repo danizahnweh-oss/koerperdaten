@@ -2,8 +2,9 @@ import {
   tdb, tbus, emitTraining, saveTraining, uid, roundW,
   newExercise, newDay, findDay, suggestedDayId, sortedSessions, lastResultFor, stallCount,
   startSession, cancelSession, finishSession, deleteSession, evaluate,
-  bestSet, historyByName, exerciseNames, normName, restFor,
+  bestSet, historyByName, exerciseNames, normName, restFor, selectPlan, noWeight,
 } from "./store.js";
+import { PLAN_INFO } from "./plans.js";
 import { startRest, stopRest } from "./rest.js";
 import { latestOf } from "../metrics.js";
 import { fmtNum, fmtDate, todayISO } from "../util.js";
@@ -16,13 +17,37 @@ const kg = w => fmtNum(w)+" kg";
 const scheme = ex => `${ex.sets} × ${ex.repMin===ex.repMax ? ex.repMin : ex.repMin+"–"+ex.repMax}`;
 const bodyKg = () => latestOf("weight")?.v ?? null;
 const fmtRest = s => Math.floor(s/60)+":"+String(s%60).padStart(2,"0");
-const loadLabel = r => r.bodyweight ? (r.weight ? `KG + ${kg(r.weight)}` : "Körpergewicht") : kg(r.weight);
+const loadLabel = r => r.bodyweight ? (r.weight ? `KG + ${kg(r.weight)}` : "Körpergewicht") : noWeight(r) ? "Gewicht offen" : kg(r.weight);
 
 let pickedDay = null;       // im Start-Panel gewählter Tag
 let progressName = null;    // im Fortschritt-Chart gewählte Übung
 const openDays = new Set(); // aufgeklappte Tage im Plan-Editor
 
 // ======================= Heute / laufende Einheit =======================
+function planSwitch(){
+  if(tdb.plans.length<2) return "";
+  return `<div class="plan-switch" role="group" aria-label="Trainingsplan wählen">
+    ${tdb.plans.map(p=>`<button type="button" class="plan-opt${p===tdb.plan?" active":""}" aria-pressed="${p===tdb.plan}" data-plan="${esc(p.id)}">${esc(p.name)}</button>`).join("")}
+  </div>`;
+}
+function bindPlanSwitch(box){
+  box.querySelectorAll("[data-plan]").forEach(b=>b.onclick=()=>{
+    if(b.dataset.plan===tdb.plan.id) return;
+    selectPlan(b.dataset.plan);
+    pickedDay = null;
+    emitTraining();
+    $("tToday").querySelector(".plan-opt.active")?.focus({ preventScroll:true });
+  });
+}
+function planInfo(planId){
+  const info = PLAN_INFO[planId];
+  if(!info) return "";
+  return `<details class="plan-info">
+    <summary><span><b>Regeln und Aufwärmen</b><span class="pi-short">${info.short}</span></span></summary>
+    <div class="pi-body">${info.sections.map(([h, items])=>`<h3>${h}</h3><ul>${items.map(i=>`<li>${i}</li>`).join("")}</ul>`).join("")}</div>
+  </details>`;
+}
+
 function renderToday(){
   const box = $("tToday");
   if(tdb.active){ renderSession(box); return; }
@@ -30,7 +55,9 @@ function renderToday(){
   const days = tdb.plan.days;
   if(!days.length){
     box.innerHTML = `<div class="panel-head"><h2>Training</h2></div>
+      ${planSwitch()}
       <div class="empty-state">Noch kein Trainingsplan. Leg unten im Plan einen Trainingstag an.</div>`;
+    bindPlanSwitch(box);
     return;
   }
   const sug = suggestedDayId();
@@ -43,6 +70,8 @@ function renderToday(){
       <h2>Training starten</h2>
       <span class="sub">${weekCount} ${weekCount===1?"Einheit":"Einheiten"} diese Woche${last?` · zuletzt ${fmtDate(last.date)}`:""}</span>
     </div>
+    ${planSwitch()}
+    ${planInfo(tdb.plan.id)}
     <div class="day-pick" role="radiogroup" aria-label="Trainingstag">
       ${days.map(d=>`
         <button type="button" class="day-card${d.id===pickedDay?" active":""}" role="radio" aria-checked="${d.id===pickedDay}" data-day="${d.id}">
@@ -56,6 +85,7 @@ function renderToday(){
       <button type="button" class="btn primary big" id="tStart">Training starten</button>
     </div>`;
 
+  bindPlanSwitch(box);
   box.querySelectorAll(".day-card").forEach(b=>b.onclick=()=>{ pickedDay=b.dataset.day; renderToday(); });
   $("tStart").onclick = ()=>{
     const day = findDay(pickedDay);
@@ -80,7 +110,8 @@ function renderSession(box){
       <h2>${esc(a.dayName)}</h2>
       <span class="sub">${fmtDate(a.date)} · läuft</span>
     </div>
-    <p class="session-help">Pro Satz <b>+</b> tippen trägt das Ziel ein, dann mit − / + anpassen. Satz nicht sauber? Auf <b>Sauber</b> tippen. Nach jedem Satz startet der Pausentimer.</p>
+    <p class="session-help">Pro Satz <b>+</b> tippen trägt das Ziel ein, dann mit − / + anpassen. Satz nicht sauber? Auf <b>Sauber</b> tippen. Nach jedem Satz startet der Pausentimer.${PLAN_INFO[a.planId] ? `<br>${PLAN_INFO[a.planId].clean}` : ""}</p>
+    ${planInfo(a.planId)}
     <div class="ex-list" id="exList"></div>
     <div class="form-actions">
       <button type="button" class="btn ghost" id="tCancel">Abbrechen</button>
@@ -123,6 +154,7 @@ function exerciseCard(r, idx){
     <div class="ex-last">${last
       ? `Letztes Mal (${fmtDate(last.date)}): ${loadLabel(last)} × ${last.sets.map(s=>s.reps??"–").join(" · ")}`
       : "Erstes Mal mit dieser Übung"}${r.bodyweight && bw ? ` · Körpergewicht ${kg(bw)}` : ""}</div>
+    ${r.note ? `<div class="ex-note">${esc(r.note)}</div>` : ""}
     ${stall>=3 ? `<div class="ex-hint">Seit ${stall} Einheiten keine Steigerung. Tipp: Gewicht um ca. 10 % senken und neu aufbauen.</div>` : ""}
     <div class="sets"></div>
     <div class="ex-verdict" aria-live="polite"></div>`;
@@ -186,6 +218,7 @@ function exerciseCard(r, idx){
     const next = roundW(r.weight + r.increment);
     const msg = {
       top:        `Alle Sätze sauber am Ziel → nächstes Mal <b>${r.bodyweight?"KG + ":""}${kg(next)}</b>`,
+      noweight:   `Gewicht noch offen. Stell oben ein, womit du trainiert hast`,
       unclean:    `Wdh. geschafft, aber nicht alle sauber → Gewicht bleibt`,
       reps:       r.repMin===r.repMax
                     ? `Noch nicht alle Sätze mit ${r.repMax} Wdh. → Gewicht bleibt`
@@ -215,7 +248,7 @@ function showSummary(res){
           <span>${esc(c.name)}</span>
           <span>${c.up
             ? `${kg(c.from)} → <b>${kg(c.to)}</b> ▲`
-            : `bleibt ${kg(c.to)} <small>${{unclean:"nicht sauber",reps:"Wdh. fehlen",incomplete:"Sätze offen"}[c.reason]||""}</small>`}</span>
+            : `${c.reason==="noweight" ? "Gewicht offen" : "bleibt "+kg(c.to)} <small>${{unclean:"nicht sauber",reps:"Wdh. fehlen",incomplete:"Sätze offen"}[c.reason]||""}</small>`}</span>
         </li>`).join("") || "<li>Keine Sätze eingetragen.</li>"}
     </ul>
     <div class="modal-actions"><button type="button" class="btn primary" id="tSumOk">Weiter</button></div>`;
@@ -260,7 +293,7 @@ function drawProgressChart(){
   const first = data[0].v, cur = data.at(-1).v, diff = cur-first;
   const current = [];
   tdb.plan.days.forEach(d=>d.exercises.forEach(e=>{
-    if(normName(e.name)===normName(progressName)) current.push(`${esc(d.name.split(/\s+[–-]\s+/)[0])}: <b>${e.bodyweight?"KG + ":""}${kg(e.weight)}</b>`);
+    if(normName(e.name)===normName(progressName)) current.push(`${esc(d.name.split(/\s+[–-]\s+/)[0])}: <b>${e.bodyweight?"KG + "+kg(e.weight):loadLabel(e)}</b>`);
   }));
   const rel = bw && !data.at(-1).r.bodyweight ? ` · <b>${fmtNum(cur/bw)} ×</b> Körpergewicht` : "";
   info.innerHTML = `
@@ -271,6 +304,7 @@ function drawProgressChart(){
 // ======================= Plan-Editor =======================
 function renderPlan(){
   const box = $("tPlan");
+  $("tPlanName").textContent = tdb.plans.length>1 ? "Trainingsplan: "+tdb.plan.name : "Trainingsplan";
   box.innerHTML = "";
   tdb.plan.days.forEach((d, di)=>{
     const det = document.createElement("details");

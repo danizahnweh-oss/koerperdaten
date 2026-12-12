@@ -1,6 +1,8 @@
 // Trainings-Zustand: Plan, laufende Einheit, abgeschlossene Einheiten.
 // Progression: doppelte Progression. Alle Sätze am oberen Ende des
 // Wiederholungsbereichs UND sauber ausgeführt -> nächstes Mal +Steigerung.
+import { STANDARD_ID, STANDARD_DAYS, ALT_PLANS } from "./plans.js";
+
 const TKEY = "koerperdaten.training.v1";
 
 export const tbus = new EventTarget();
@@ -9,19 +11,32 @@ export function emitTraining(){ tbus.dispatchEvent(new Event("change")); }
 export const tdb = load();
 
 function load(){
-  const def = { plan:{ days:[] }, sessions:[], active:null, seeded:false, rest:null, restSound:true };
+  const def = withPlan({ plans:[], planId:STANDARD_ID, sessions:[], active:null, seeded:false, rest:null, restSound:true });
   try{
     const d = JSON.parse(localStorage.getItem(TKEY));
     if(!d || typeof d!=="object") return def;
-    return {
-      plan: d.plan && Array.isArray(d.plan.days) ? d.plan : def.plan,
+    return withPlan({
+      plans: readPlans(d),
+      planId: d.planId || STANDARD_ID,
       sessions: Array.isArray(d.sessions) ? d.sessions : [],
       active: d.active || null,
       seeded: !!d.seeded,
       rest: d.rest || null,                 // laufende Pause {endAt,total,label}
       restSound: d.restSound!==false,
-    };
+    });
   }catch(e){ return def; }
+}
+
+const validPlan = p => !!p && typeof p.id==="string" && Array.isArray(p.days);
+// Ältere Stände (Speicher und Export) kannten nur einen Plan: { plan:{ days } }
+function readPlans(d){
+  if(Array.isArray(d.plans)) return d.plans.filter(validPlan);
+  if(d.plan && Array.isArray(d.plan.days)) return [{ id:STANDARD_ID, name:"Standard", days:d.plan.days }];
+  return [];
+}
+// t.plan = aktiver Plan. Nicht aufzählbar, damit er nicht doppelt gespeichert wird.
+function withPlan(t){
+  return Object.defineProperty(t, "plan", { get(){ return t.plans.find(p=>p.id===t.planId) || t.plans[0]; } });
 }
 
 export function saveTraining(){
@@ -31,33 +46,19 @@ export function saveTraining(){
 export const uid = () => Math.random().toString(36).slice(2,10) + Date.now().toString(36).slice(-4);
 export const roundW = w => Math.round(w*4)/4;   // auf 0,25 kg
 
-// Startplan (Daniels 3-Tage-Plan). Nur einmalig, danach frei editierbar.
-const SEED = [
-  ["Montag – Kraft A", [
-    ["Kniebeugen", 77.5, 3, 5, 5, 2.5],
-    ["Bankdrücken", 50, 3, 5, 5, 2.5],
-    ["Langhantelrudern", 47.5, 3, 8, 8, 2.5],
-  ]],
-  ["Mittwoch – Oberkörper", [
-    ["Schrägbankdrücken", 45, 2, 8, 8, 2.5],
-    ["Langhantelrudern", 42.5, 2, 8, 8, 2.5],
-    ["Schulterdrücken", 25, 2, 8, 8, 2.5],
-    ["Curls", 20, 2, 10, 12, 2.5],
-    ["Seitheben", 7, 2, 10, 10, 1],
-  ]],
-  ["Freitag – Kraft B", [
-    ["Kniebeugen", 75, 3, 5, 5, 2.5],
-    ["Schulterdrücken", 27.5, 3, 5, 5, 2.5],
-    ["Kreuzheben", 85, 1, 5, 5, 2.5],
-  ]],
-];
-function seedIfEmpty(){
-  if(tdb.seeded || tdb.plan.days.length) return;
-  tdb.plan.days = SEED.map(([name, exs])=>({
-    id:uid(), name,
-    exercises: exs.map(([n,w,sets,repMin,repMax,increment])=>({ id:uid(), name:n, weight:w, sets, repMin, repMax, increment, bodyweight:false })),
-  }));
+// Mitgelieferte Pläne einmalig anlegen, danach frei editierbar.
+const buildDays = days => days.map(([name, exs])=>({
+  id:uid(), name,
+  exercises: exs.map(([n,weight,sets,repMin,repMax,increment,extra])=>({ id:uid(), name:n, weight, sets, repMin, repMax, increment, bodyweight:false, ...extra })),
+}));
+function seedPlans(){
+  let std = tdb.plans.find(p=>p.id===STANDARD_ID);
+  if(!std){ std = { id:STANDARD_ID, name:"Standard", days:[] }; tdb.plans.unshift(std); }
+  if(!tdb.seeded && !std.days.length) std.days = buildDays(STANDARD_DAYS);
   tdb.seeded = true;
+  ALT_PLANS.forEach(a=>{
+    if(!tdb.plans.some(p=>p.id===a.id)) tdb.plans.push({ id:a.id, name:a.name, days:buildDays(a.days) });
+  });
   saveTraining();
 }
 
@@ -77,23 +78,28 @@ export function newExercise(){
 export function newDay(name){
   return { id:uid(), name:name||"Neuer Tag", exercises:[] };
 }
+export function selectPlan(id){
+  if(!tdb.plans.some(p=>p.id===id)) return;
+  tdb.planId = id;
+  saveTraining();
+}
 export function findDay(id){ return tdb.plan.days.find(d=>d.id===id); }
+// Sucht in allen Plänen: Einheiten können aus einem gerade nicht aktiven Plan stammen.
 export function findExercise(exId){
-  for(const d of tdb.plan.days){
+  for(const d of tdb.plans.flatMap(p=>p.days)){
     const ex = d.exercises.find(e=>e.id===exId);
     if(ex) return ex;
   }
   return null;
 }
 
-// Nächster Tag in der Rotation: der nach dem zuletzt trainierten.
+// Nächster Tag in der Rotation: der nach dem zuletzt trainierten Tag dieses Plans.
 export function suggestedDayId(){
   const days = tdb.plan.days;
   if(!days.length) return null;
-  const last = sortedSessions().at(-1);
+  const last = sortedSessions().filter(s=>days.some(d=>d.id===s.dayId)).at(-1);
   if(!last) return days[0].id;
-  const i = days.findIndex(d=>d.id===last.dayId);
-  return i<0 ? days[0].id : days[(i+1)%days.length].id;
+  return days[(days.findIndex(d=>d.id===last.dayId)+1)%days.length].id;
 }
 
 // ---------- Historie ----------
@@ -135,10 +141,10 @@ export function startSession(dayId, date){
   const day = findDay(dayId);
   if(!day) return null;
   tdb.active = {
-    id:uid(), date, dayId, dayName:day.name, startedAt:Date.now(),
+    id:uid(), date, planId:tdb.plan.id, dayId, dayName:day.name, startedAt:Date.now(),
     exercises: day.exercises.map(ex=>({
       exId:ex.id, name:ex.name, weight:ex.weight, increment:ex.increment, restSec:restFor(ex),
-      repMin:ex.repMin, repMax:ex.repMax, bodyweight:!!ex.bodyweight,
+      repMin:ex.repMin, repMax:ex.repMax, bodyweight:!!ex.bodyweight, note:ex.note||"",
       sets: Array.from({length:ex.sets}, (_,i)=>({ reps:null, clean:true, target:targetReps(ex,i) })),
     })),
   };
@@ -148,12 +154,16 @@ export function startSession(dayId, date){
 
 export function cancelSession(){ tdb.active=null; saveTraining(); }
 
+// Übung ohne festgelegtes Startgewicht (z. B. Trizepsstrecken im Alternativplan)
+export const noWeight = r => !r.bodyweight && !(r.weight>0);
+
 // Entscheidet je Übung, ob gesteigert wird.
 export function evaluate(r){
   const done = r.sets.filter(s=>s.reps!=null);
   const allDone = done.length===r.sets.length && r.sets.length>0;
   const allTop = allDone && r.sets.every(s=>s.reps>=r.repMax);
   const allClean = allDone && r.sets.every(s=>s.clean);
+  if(allDone && noWeight(r)) return { up:false, reason:"noweight" };
   if(allTop && allClean) return { up:true, reason:"top" };
   if(!allDone) return { up:false, reason: done.length ? "incomplete" : "skipped" };
   if(allTop && !allClean) return { up:false, reason:"unclean" };
@@ -210,6 +220,7 @@ export function deleteSession(id){
 export function e1rm(weight, reps){ return reps>0 ? weight*(1+reps/30) : weight; }
 export function bestSet(r, bodyKg){
   let best = null;
+  if(noWeight(r)) return null;
   r.sets.forEach(s=>{
     if(s.reps==null || s.reps<=0) return;
     const load = r.bodyweight ? (bodyKg||0)+r.weight : r.weight;
@@ -236,10 +247,14 @@ export function exerciseNames(){
 }
 
 // ---------- Export / Import ----------
-export function exportTraining(){ return { plan:tdb.plan, sessions:tdb.sessions }; }
+export function exportTraining(){ return { plans:tdb.plans, planId:tdb.planId, sessions:tdb.sessions }; }
 export function importTraining(t){
   if(!t || typeof t!=="object") return 0;
-  if(t.plan && Array.isArray(t.plan.days) && t.plan.days.length) tdb.plan = t.plan;
+  readPlans(t).filter(p=>p.days.length).forEach(p=>{
+    const i = tdb.plans.findIndex(x=>x.id===p.id);
+    if(i>=0) tdb.plans[i] = p; else tdb.plans.push(p);
+  });
+  if(tdb.plans.some(p=>p.id===t.planId)) tdb.planId = t.planId;
   let n = 0;
   if(Array.isArray(t.sessions)){
     const map = {};
@@ -251,4 +266,4 @@ export function importTraining(t){
   return n;
 }
 
-seedIfEmpty();
+seedPlans();
