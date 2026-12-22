@@ -42,7 +42,9 @@ tools/
     view.js             Umschalten Körper/Training (Tabs, Wischen, #training)
   training/
     store.js            Trainingsplan, Einheiten, Progressionslogik
-    plans.js            Mitgelieferte Pläne (Standard, Oberkörper-Fokus) und Hinweise
+    plans.js            Mitgelieferte Pläne (Standard, Oberkörper-Fokus), Hinweise, Plan-Ergänzungen
+    demos.js            Ausführungs-Demos je Übung: Posen, Technikpunkte, Griffbreite
+    demo.js             Zeichnet und animiert die Demo-Figur (SVG, ohne Bilddateien)
     ui.js               Training starten/loggen, Fortschritt, Plan-Editor, Verlauf
     rest.js             Pausentimer (Countdown-Leiste, Ton, Bildschirm anlassen)
   styles/main.css       Design-System (Tokens, Hologramm-Optik)
@@ -80,6 +82,16 @@ Körpergewichtsübungen nutzen das zuletzt gemessene Körpergewicht.
 **Pläne:** Im Start-Bereich zwischen "Standard" und "Oberkörper-Fokus" umschalten. Jeder Plan
 behält eigene Gewichte und Tagesfolge; der Plan-Editor bearbeitet den aktiven Plan. Verlauf und
 Fortschritt laufen über alle Pläne weiter. Gewicht 0 = noch offen, dann keine Steigerung.
+
+**Ausführung ansehen:** Jede Übungskarte im laufenden Training hat einen aufklappbaren Block mit
+einer gezeichneten Figur, die die Bewegung zwischen Start- und Endposition zeigt (umschaltbar auf
+zwei Standbilder), dazu Technikpunkte, die Griffbreite und ein Link zur Videosuche. Die Figur ist
+selbst gezeichnet (keine Fotos, keine fremden Bildrechte) und läuft offline. Zugeordnet wird über
+den Übungsnamen (`demos.js`, Liste `RULES`); Übungen ohne Treffer zeigen den Block nicht.
+
+**Plan-Ergänzungen:** Die mitgelieferten Pläne werden nur einmal angelegt und liegen danach im
+Browser. Neue Übungen für einen schon gespeicherten Plan kommen über `PLAN_PATCHES` in `plans.js`:
+einmalig eingefügt, eigene Gewichte und Änderungen bleiben erhalten.
 
 **Pausentimer:** Nach jedem eingetragenen Satz startet unten ein Countdown (außer nach dem
 letzten Satz der Einheit). Länge pro Übung im Plan einstellbar ("Pause (Sek.)", 0 = aus);

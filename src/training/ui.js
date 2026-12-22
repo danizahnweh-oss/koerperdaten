@@ -6,6 +6,8 @@ import {
 } from "./store.js";
 import { PLAN_INFO } from "./plans.js";
 import { startRest, stopRest } from "./rest.js";
+import { demoFor } from "./demos.js";
+import { demoHTML, bindDemo } from "./demo.js";
 import { latestOf } from "../metrics.js";
 import { fmtNum, fmtDate, todayISO } from "../util.js";
 import { drawLineChart } from "../ui/chart.js";
@@ -141,6 +143,7 @@ function exerciseCard(r, idx){
   const last = lastResultFor(r.exId);
   const stall = stallCount(r.exId);
   const bw = bodyKg();
+  const demo = demoFor(r.name);
   card.innerHTML = `
     <div class="ex-head">
       <h3>${esc(r.name)}</h3>
@@ -155,10 +158,12 @@ function exerciseCard(r, idx){
       ? `Letztes Mal (${fmtDate(last.date)}): ${loadLabel(last)} × ${last.sets.map(s=>s.reps??"–").join(" · ")}`
       : "Erstes Mal mit dieser Übung"}${r.bodyweight && bw ? ` · Körpergewicht ${kg(bw)}` : ""}</div>
     ${r.note ? `<div class="ex-note">${esc(r.note)}</div>` : ""}
+    ${demo ? demoHTML(demo) : ""}
     ${stall>=3 ? `<div class="ex-hint">Seit ${stall} Einheiten keine Steigerung. Tipp: Gewicht um ca. 10 % senken und neu aufbauen.</div>` : ""}
     <div class="sets"></div>
     <div class="ex-verdict" aria-live="polite"></div>`;
 
+  if(demo) bindDemo(card.querySelector(".ex-demo"), demo);
   const setsBox = card.querySelector(".sets");
   r.sets.forEach((s, si)=>{
     const row = document.createElement("div");

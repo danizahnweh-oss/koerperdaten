@@ -1,7 +1,7 @@
 // Trainings-Zustand: Plan, laufende Einheit, abgeschlossene Einheiten.
 // Progression: doppelte Progression. Alle Sätze am oberen Ende des
 // Wiederholungsbereichs UND sauber ausgeführt -> nächstes Mal +Steigerung.
-import { STANDARD_ID, STANDARD_DAYS, ALT_PLANS } from "./plans.js";
+import { STANDARD_ID, STANDARD_DAYS, ALT_PLANS, PLAN_PATCHES } from "./plans.js";
 
 const TKEY = "koerperdaten.training.v1";
 
@@ -11,7 +11,7 @@ export function emitTraining(){ tbus.dispatchEvent(new Event("change")); }
 export const tdb = load();
 
 function load(){
-  const def = withPlan({ plans:[], planId:STANDARD_ID, sessions:[], active:null, seeded:false, rest:null, restSound:true });
+  const def = withPlan({ plans:[], planId:STANDARD_ID, sessions:[], active:null, seeded:false, patches:[], rest:null, restSound:true });
   try{
     const d = JSON.parse(localStorage.getItem(TKEY));
     if(!d || typeof d!=="object") return def;
@@ -21,13 +21,16 @@ function load(){
       sessions: Array.isArray(d.sessions) ? d.sessions : [],
       active: d.active || null,
       seeded: !!d.seeded,
+      patches: Array.isArray(d.patches) ? d.patches : [],   // schon eingespielte Plan-Ergänzungen
       rest: d.rest || null,                 // laufende Pause {endAt,total,label}
       restSound: d.restSound!==false,
     });
   }catch(e){ return def; }
 }
 
-const validPlan = p => !!p && typeof p.id==="string" && Array.isArray(p.days);
+// Als Funktionsdeklaration, weil load() oben läuft, bevor ein "const" hier initialisiert wäre.
+// (Als const warf readPlans beim Laden einen Fehler, und der gespeicherte Stand wurde verworfen.)
+function validPlan(p){ return !!p && typeof p.id==="string" && Array.isArray(p.days); }
 // Ältere Stände (Speicher und Export) kannten nur einen Plan: { plan:{ days } }
 function readPlans(d){
   if(Array.isArray(d.plans)) return d.plans.filter(validPlan);
@@ -47,19 +50,36 @@ export const uid = () => Math.random().toString(36).slice(2,10) + Date.now().toS
 export const roundW = w => Math.round(w*4)/4;   // auf 0,25 kg
 
 // Mitgelieferte Pläne einmalig anlegen, danach frei editierbar.
-const buildDays = days => days.map(([name, exs])=>({
-  id:uid(), name,
-  exercises: exs.map(([n,weight,sets,repMin,repMax,increment,extra])=>({ id:uid(), name:n, weight, sets, repMin, repMax, increment, bodyweight:false, ...extra })),
-}));
+const buildExercise = ([n,weight,sets,repMin,repMax,increment,extra]) => ({ id:uid(), name:n, weight, sets, repMin, repMax, increment, bodyweight:false, ...extra });
+const buildDays = days => days.map(([name, exs])=>({ id:uid(), name, exercises: exs.map(buildExercise) }));
 function seedPlans(){
   let std = tdb.plans.find(p=>p.id===STANDARD_ID);
   if(!std){ std = { id:STANDARD_ID, name:"Standard", days:[] }; tdb.plans.unshift(std); }
   if(!tdb.seeded && !std.days.length) std.days = buildDays(STANDARD_DAYS);
   tdb.seeded = true;
+  const fresh = [];   // gerade neu angelegte Pläne enthalten die Ergänzungen schon
   ALT_PLANS.forEach(a=>{
-    if(!tdb.plans.some(p=>p.id===a.id)) tdb.plans.push({ id:a.id, name:a.name, days:buildDays(a.days) });
+    if(!tdb.plans.some(p=>p.id===a.id)){ tdb.plans.push({ id:a.id, name:a.name, days:buildDays(a.days) }); fresh.push(a.id); }
   });
+  applyPatches(fresh);
   saveTraining();
+}
+// Spielt jede Ergänzung aus PLAN_PATCHES genau einmal in den gespeicherten Plan ein.
+// Wer die Übung danach löscht, bekommt sie nicht wieder.
+function applyPatches(fresh=[]){
+  PLAN_PATCHES.forEach(pa=>{
+    if(tdb.patches.includes(pa.id)) return;
+    const plan = tdb.plans.find(p=>p.id===pa.planId);
+    if(!plan) return;
+    tdb.patches.push(pa.id);
+    if(fresh.includes(plan.id)) return;
+    const key = normName(pa.exercise[0]);
+    if(plan.days.some(d=>d.exercises.some(e=>normName(e.name)===key))) return;
+    const day = plan.days[pa.dayIndex];
+    if(!day) return;
+    const at = day.exercises.findIndex(e=>normName(e.name)===normName(pa.after));
+    day.exercises.splice(at>=0 ? at+1 : day.exercises.length, 0, buildExercise(pa.exercise));
+  });
 }
 
 // Pausenlänge je Übung (Sekunden). Ohne eigene Angabe richtet sie sich nach dem
@@ -247,13 +267,18 @@ export function exerciseNames(){
 }
 
 // ---------- Export / Import ----------
-export function exportTraining(){ return { plans:tdb.plans, planId:tdb.planId, sessions:tdb.sessions }; }
+export function exportTraining(){ return { plans:tdb.plans, planId:tdb.planId, sessions:tdb.sessions, patches:tdb.patches }; }
 export function importTraining(t){
   if(!t || typeof t!=="object") return 0;
+  const done = Array.isArray(t.patches) ? t.patches : [];   // ältere Sicherungen kennen keine Ergänzungen
   readPlans(t).filter(p=>p.days.length).forEach(p=>{
     const i = tdb.plans.findIndex(x=>x.id===p.id);
     if(i>=0) tdb.plans[i] = p; else tdb.plans.push(p);
+    // Ergänzungs-Stand des importierten Plans übernehmen; fehlende werden gleich nachgezogen
+    const own = PLAN_PATCHES.filter(pa=>pa.planId===p.id).map(pa=>pa.id);
+    tdb.patches = tdb.patches.filter(id=>!own.includes(id)).concat(own.filter(id=>done.includes(id)));
   });
+  applyPatches();
   if(tdb.plans.some(p=>p.id===t.planId)) tdb.planId = t.planId;
   let n = 0;
   if(Array.isArray(t.sessions)){
