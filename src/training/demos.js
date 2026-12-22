@@ -15,11 +15,27 @@ const inclineBench = [
   ["line", 110, 122, 110, FLOOR, 3], ["line", 176, 144, 176, FLOOR, 3],
 ];
 
+// Bank mit Lehne (sitzend), Sitz links, Lehne hinter dem Rücken
+const seatBench = [
+  ["pad", 86, 135, 126, 135, 8],
+  ["pad", 92, 131, 90, 90, 8],
+  ["line", 96, 139, 96, FLOOR, 3], ["line", 120, 139, 120, FLOOR, 3],
+];
+// Schrägbank in Bauchlage (Brust auf dem Polster, Kopf rechts oben)
+const proneBench = [
+  ["pad", 99, 125, 142, 95, 8],
+  ["line", 108, 121, 108, FLOOR, 3], ["line", 104, FLOOR, 126, FLOOR, 3],
+];
+
 // Liegend auf der Flachbank (Kopf links): gemeinsame Körperhaltung
 const LYING = { hip:[150,120], torso:180, foot:[190,166], knee:-1 };
 const STAND = { hip:[112,104], torso:270, foot:[112,166], knee:-1 };
 // Stehende Übungen: quadratischer Ausschnitt, damit die Figur das Bild füllt
 const VB_STAND = "36 10 164 164";
+// Sitzend mit Lehne
+const SEAT = { hip:[104,129], torso:268, foot:[146,166], knee:-1 };
+// Bauchlage auf der Schrägbank (ca. 35°)
+const PRONE = { hip:[100,112], torso:325, head:322, foot:[56,166], knee:-1 };
 
 export const DEMOS = {
   bank: {
@@ -76,19 +92,61 @@ export const DEMOS = {
     title: "Schulterdrücken",
     tempo: [1000, 1400],
     cues: [
-      "Stange im Rack auf Schulterhöhe aufnehmen, nicht vom Boden umsetzen. Sitzend mit Lehne geht es genauso.",
+      "Sitzend mit Lehne: Rücken bleibt an der Lehne, Füße flach am Boden. Stehend: Stange im Rack auf Schulterhöhe aufnehmen, nicht vom Boden umsetzen.",
       "Griff knapp außerhalb der Schultern, Ellbogen leicht vor der Stange.",
       "Bauch und Gesäß anspannen, Rippen unten lassen: kein Hohlkreuz.",
       "Stange dicht am Gesicht vorbei senkrecht hochdrücken, dann den Kopf wieder unter die Stange bringen.",
-      "Oben Arme strecken, Stange steht über Schultergelenk und Fußmitte.",
+      "Oben Arme strecken, Stange steht über dem Schultergelenk.",
     ],
     grip: { hands:27, text:"Griff: knapp außerhalb der Schultern" },
-    video: "Schulterdrücken Langhantel Technik",
-    scene: { view:"side", vb:VB_STAND, scale:.8, bar:"hand", props:[floor], poses:[
-      { ...STAND, head:270, hand:[123,70], elbow:1 },
-      { ...STAND, head:262, hand:[123,50], elbow:1 },
-      { ...STAND, head:274, hand:[113,26], elbow:1 },
+    video: "Schulterdrücken sitzend Technik",
+    scene: { view:"side", vb:VB_STAND, scale:.8, bar:"hand", props:[floor, ...seatBench], poses:[
+      { ...SEAT, head:270, hand:[113.6,95.8], elbow:1 },
+      { ...SEAT, head:262, hand:[113.6,75.8], elbow:1 },
+      { ...SEAT, head:274, hand:[103.6,52.6], elbow:1 },
     ]},
+  },
+  trizepsUeber: {
+    title: "Überkopf-Trizepsstrecken (sitzend)",
+    tempo: [1500, 1100],
+    cues: [
+      "Sitzend mit Lehne, eine Kurzhantel mit beiden Händen am oberen Hantelteller greifen.",
+      "Oberarme zeigen nach oben und bleiben nah am Kopf, nur die Unterarme bewegen.",
+      "Hantel kontrolliert hinter den Kopf senken, bis die Ellbogen etwa 90° oder etwas mehr gebeugt sind.",
+      "Nach oben strecken, ohne die Ellbogen hart durchzudrücken. Rippen unten lassen, kein Hohlkreuz.",
+      "Bei Ellbogenschmerz Gewicht reduzieren.",
+    ],
+    video: "Trizepsdrücken über Kopf Kurzhantel sitzend",
+    scene: { view:"side", vb:VB_STAND, scale:.8, bar:"hand", plate:6, props:[floor, ...seatBench], poses:[
+      { ...SEAT, a1:276, a2:128 },
+      { ...SEAT, a1:274, a2:272 },
+    ]},
+  },
+  khrudern: {
+    title: "Kurzhantelrudern (Bauchlage auf der Schrägbank)",
+    tempo: [900, 1400],
+    cues: [
+      "Lehne auf 30 bis 45°, bäuchlings auflegen. Brust bleibt am Polster, Füße stehen nur locker.",
+      "Arme hängen zu Beginn senkrecht, Schultern nicht nach vorn fallen lassen.",
+      "Ellbogen nah am Körper nach hinten oben ziehen, bis die Hanteln etwa auf Höhe der unteren Rippen sind.",
+      "Oben kurz die Schulterblätter zusammenziehen, dann kontrolliert ablassen. Kein Schwung, Brust hebt nicht ab.",
+    ],
+    video: "Kurzhantelrudern Schrägbank Bauchlage Technik",
+    scene: { view:"side", vb:"30 55 150 125", scale:.9, bar:"hand", plate:7, props:[floor, ...proneBench], poses:[
+      { ...PRONE, hand:[136,134], elbow:1 },
+      { ...PRONE, hand:[120,116], elbow:1 },
+    ]},
+  },
+  reversefly: {
+    title: "Reverse Flys (Bauchlage auf der Schrägbank)",
+    cues: [
+      "Bäuchlings auf der Schrägbank, Brust am Polster, leichte Kurzhanteln.",
+      "Ellbogen leicht gebeugt und in diesem Winkel festhalten.",
+      "Arme seitlich bis etwa Schulterhöhe öffnen und dabei die Schulterblätter zusammenführen. Schultern bleiben unten, weg von den Ohren.",
+      "In 2 bis 3 Sekunden ablassen. Lieber weniger Gewicht als Schwung.",
+    ],
+    video: "Reverse Flys Schrägbank Kurzhantel Technik",
+    // Bewusst ohne Figur: Seitlich ist die Bewegung nicht darstellbar, von vorn liest sie sich wie Seitheben.
   },
   curl: {
     title: "Bizepscurls",
@@ -186,11 +244,80 @@ export const DEMOS = {
       { arm:84, bend:8 },
     ]},
   },
+
+  // Kurzprogramme: nur Technikpunkte und Videosuche, keine Figur.
+  hollow: { title:"Hollow Hold", cues:[
+    "Rückenlage, Arme und Beine gestreckt. Den unteren Rücken aktiv in den Boden drücken.",
+    "Schultern und Beine leicht abheben. Je tiefer Arme und Beine, desto schwerer.",
+    "Hebt sich der untere Rücken vom Boden, Arme oder Beine etwas höher nehmen.",
+    "Ruhig weiteratmen.",
+  ], video:"Hollow Hold Technik Anfänger" },
+  curlup: { title:"Curl-up", cues:[
+    "Rückenlage, ein Knie gebeugt (das beschwerdefreie), das andere Bein lang. Hände unter den unteren Rücken.",
+    "Kopf und Schultern nur wenig anheben, der Nacken bleibt lang. Kein Aufrollen wie beim Sit-up.",
+    "Oben 5 Sekunden halten, dabei weiteratmen, dann ablegen.",
+  ], video:"McGill Curl up Technik" },
+  rueckenstrecker: { title:"Rückenstrecker in Bauchlage", cues:[
+    "Bauchlage, Stirn zeigt zum Boden, Arme neben dem Körper oder an den Schläfen.",
+    "Brust nur leicht anheben, Blick bleibt zum Boden. Kein Überstrecken im Nacken oder Hohlkreuz.",
+    "Oben 2 Sekunden halten, kontrolliert ablegen.",
+  ], video:"Rückenstrecker Bauchlage Boden Technik" },
+  ytw: { title:"Y-T-W auf der Schrägbank", cues:[
+    "Bäuchlings auf der Schrägbank, Brust am Polster, Daumen zeigen nach oben.",
+    "Y: Arme schräg nach vorn oben. T: seitlich auf Schulterhöhe. W: Ellbogen gebeugt nach hinten ziehen.",
+    "Bewegung aus den Schulterblättern, Schultern weg von den Ohren. Ohne oder mit sehr leichtem Gewicht.",
+  ], video:"Y T W Übung Schrägbank Bauchlage" },
+  haengen: { title:"Passives Hängen", cues:[
+    "Nur, wenn du die Stange aus dem Stand erreichst. Füße vom Boden lösen, locker hängen.",
+    "Schulterbreit greifen, Atmung ruhig.",
+    "Zum Beenden die Füße wieder aufsetzen. Kein Springen, kein Aufsteigen.",
+  ], video:"Passive Dead Hang Technik" },
+  deadbug: { title:"Dead Bug mit gestreckten Beinen", cues:[
+    "Rückenlage, Arme senkrecht nach oben, Beine gestreckt nach oben.",
+    "Unteren Rücken am Boden halten. Gegengleich einen Arm nach hinten und das andere Bein gestreckt Richtung Boden senken.",
+    "Nur so weit senken, wie der Rücken am Boden bleibt. Langsam, mit Ausatmen.",
+  ], video:"Dead Bug Übung gestreckte Beine" },
+  suitcase: { title:"Einseitiges Kurzhantel-Halten", cues:[
+    "Aufrecht sitzen, eine Kurzhantel in einer Hand neben dem Körper.",
+    "Oberkörper bleibt senkrecht, nicht zur Hantel kippen. Schultern auf gleicher Höhe.",
+    "Ruhig atmen, dann Seite wechseln.",
+  ], video:"Suitcase Hold sitzend" },
+  offenesbuch: { title:"Offenes Buch in Seitenlage", cues:[
+    "Seitenlage, Beine bequem ablegen, Kopf auf einem Kissen. Arme gestreckt vor der Brust.",
+    "Den oberen Arm in einem Bogen nach hinten öffnen, Blick folgt der Hand.",
+    "Nur so weit, wie es angenehm bleibt. Kurz halten, zurück.",
+  ], video:"Open Book Übung Brustwirbelsäule" },
+  wandengel: { title:"Wandengel im Sitzen", cues:[
+    "Mit dem Rücken an die Wand setzen, Beine lang.",
+    "Arme im W an die Wand legen, Handrücken und Ellbogen möglichst an der Wand.",
+    "Arme langsam nach oben schieben und zurück, ohne ins Hohlkreuz zu gehen.",
+  ], video:"Wall Angel Übung sitzend" },
+  brustdehnung: { title:"Brustdehnung am Rack", cues:[
+    "Unterarm auf Schulterhöhe an den Rackpfosten legen.",
+    "Oberkörper langsam wegdrehen, bis ein leichter Zug in der Brust entsteht.",
+    "Ruhig atmen, nicht federn. Seite wechseln.",
+  ], video:"Brustdehnung Türrahmen Rack" },
 };
 
 // Übungsname -> Demo. Erst exakte Namen, dann Schlagwörter (für eigene Schreibweisen).
 const norm = s => (s||"").toLowerCase().replace(/ä/g,"ae").replace(/ö/g,"oe").replace(/ü/g,"ue").replace(/ß/g,"ss").replace(/[^a-z]/g,"");
+// Spezifische Regeln zuerst: "Überkopf-Trizepsstrecken" darf nicht bei Schulterdrücken landen,
+// "Kurzhantelrudern" nicht bei Langhantelrudern, "Y-T-W auf der Schrägbank" nicht bei Schrägbankdrücken,
+// "Curl-up" nicht bei Bizepscurls.
 const RULES = [
+  [/hollow/, "hollow"],
+  [/curlup|crunch/, "curlup"],
+  [/rueckenstreck|backextension|superman/, "rueckenstrecker"],
+  [/ytw/, "ytw"],
+  [/haeng|deadhang/, "haengen"],
+  [/deadbug/, "deadbug"],
+  [/einseitig.*halt|suitcase/, "suitcase"],
+  [/offenesbuch|openbook/, "offenesbuch"],
+  [/wandengel|wallangel/, "wandengel"],
+  [/brustdehn|chest.*stretch/, "brustdehnung"],
+  [/ueberkopf.*trizeps|trizeps.*ueberkopf|overhead.*tri/, "trizepsUeber"],
+  [/kurzhantel.*rud|dumbbellrow|brustgestuetz/, "khrudern"],
+  [/reversefl|reversebutterfly|reardelt/, "reversefly"],
   [/eng.*bank|bank.*eng|closegrip/, "engbank"],
   [/schraeg|incline/, "schraegbank"],
   [/bankdr|benchpress/, "bank"],

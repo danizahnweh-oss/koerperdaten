@@ -9,9 +9,10 @@ let announced = false;      // Ende bereits gemeldet (Ton/Vibration nur einmal)
 const fmt = s => { s = Math.max(0, Math.round(s)); return Math.floor(s/60)+":"+String(s%60).padStart(2,"0"); };
 const soundOn = () => tdb.restSound!==false;
 
-export function startRest(sec, label){
+// kind "hold": Haltezeit im Kurzprogramm (gleiche Leiste, andere Beschriftung)
+export function startRest(sec, label, kind="rest"){
   if(!(sec>0)) return;
-  tdb.rest = { endAt:Date.now()+sec*1000, total:sec, label:label||"" };
+  tdb.rest = { endAt:Date.now()+sec*1000, total:sec, label:label||"", kind };
   announced = false;
   saveTraining();
   scheduleBeep();
@@ -55,7 +56,10 @@ function render(){
   const left = (r.endAt-Date.now())/1000, over = left<=0;
   bar.classList.toggle("over", over);
   $("restTime").textContent = over ? "+"+fmt(-left) : fmt(left);
-  $("restLabel").textContent = over ? "Pause vorbei – nächster Satz" : "Pause"+(r.label?" · "+r.label:"");
+  const hold = r.kind==="hold";
+  $("restLabel").textContent = over
+    ? (hold ? "Zeit um"+(r.label?" · "+r.label:"") : "Pause vorbei – nächster Satz")
+    : (hold ? "Halten" : "Pause")+(r.label?" · "+r.label:"");
   $("restFill").style.transform = `scaleX(${over ? 1 : Math.max(0, Math.min(1, 1-left/r.total))})`;
   $("restMinus").disabled = over;   // nach Ablauf gibt es nichts mehr zu kürzen
   if(over && !announced){

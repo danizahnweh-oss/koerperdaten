@@ -51,7 +51,13 @@ export const roundW = w => Math.round(w*4)/4;   // auf 0,25 kg
 
 // Mitgelieferte Pläne einmalig anlegen, danach frei editierbar.
 const buildExercise = ([n,weight,sets,repMin,repMax,increment,extra]) => ({ id:uid(), name:n, weight, sets, repMin, repMax, increment, bodyweight:false, ...extra });
-const buildDays = days => days.map(([name, exs])=>({ id:uid(), name, exercises: exs.map(buildExercise) }));
+// Kurzprogramm-Übung: nur Name, Vorgabe als Text, Notiz, optional Haltezeit (Sek.)
+const buildRoutineExercise = ([n,target,note,hold]) => ({ id:uid(), name:n, target:target||"", note:note||"", hold:hold||0 });
+const buildDay = ([name, exs, opts]) => opts?.routine
+  ? { id:uid(), name, routine:true, exercises: exs.map(buildRoutineExercise) }
+  : { id:uid(), name, exercises: exs.map(buildExercise) };
+const buildDays = days => days.map(buildDay);
+export const isRoutineDay = d => !!d?.routine;
 function seedPlans(){
   let std = tdb.plans.find(p=>p.id===STANDARD_ID);
   if(!std){ std = { id:STANDARD_ID, name:"Standard", days:[] }; tdb.plans.unshift(std); }
@@ -65,21 +71,52 @@ function seedPlans(){
   saveTraining();
 }
 // Spielt jede Ergänzung aus PLAN_PATCHES genau einmal in den gespeicherten Plan ein.
-// Wer die Übung danach löscht, bekommt sie nicht wieder.
+// Wer danach etwas löscht oder ändert, bekommt es nicht wieder.
 function applyPatches(fresh=[]){
   PLAN_PATCHES.forEach(pa=>{
     if(tdb.patches.includes(pa.id)) return;
     const plan = tdb.plans.find(p=>p.id===pa.planId);
     if(!plan) return;
     tdb.patches.push(pa.id);
-    if(fresh.includes(plan.id)) return;
-    const key = normName(pa.exercise[0]);
-    if(plan.days.some(d=>d.exercises.some(e=>normName(e.name)===key))) return;
-    const day = plan.days[pa.dayIndex];
-    if(!day) return;
-    const at = day.exercises.findIndex(e=>normName(e.name)===normName(pa.after));
-    day.exercises.splice(at>=0 ? at+1 : day.exercises.length, 0, buildExercise(pa.exercise));
+    if(fresh.includes(plan.id)) return;   // neu angelegt: enthält den Zielzustand schon
+    pa.ops.forEach(op=>applyOp(plan, op));
   });
+}
+const findPatchDay = (plan, word, idx) => {
+  const w = normName(word);
+  return plan.days.find(d=>!d.routine && normName(d.name).startsWith(w))
+      || (idx!=null && plan.days[idx] && !plan.days[idx].routine ? plan.days[idx] : null);
+};
+const exIndex = (day, name) => day.exercises.findIndex(e=>normName(e.name)===normName(name));
+function applyOp(plan, op){
+  if(op.op==="addDay"){
+    const name = op.dayDef[0];
+    if(plan.days.some(d=>normName(d.name)===normName(name))) return;
+    const after = plan.days.findIndex(d=>normName(d.name).startsWith(normName(op.afterDay)));
+    plan.days.splice(after>=0 ? after+1 : plan.days.length, 0, buildDay(op.dayDef));
+    return;
+  }
+  const day = findPatchDay(plan, op.day, op.dayIndex);
+  if(!day) return;
+  if(op.op==="insert"){
+    if(exIndex(day, op.exercise[0])>=0) return;
+    const at = (op.after||[]).map(n=>exIndex(day, n)).find(i=>i>=0) ?? -1;
+    day.exercises.splice(at>=0 ? at+1 : day.exercises.length, 0, buildExercise(op.exercise));
+  }else if(op.op==="remove"){
+    const i = exIndex(day, op.name);
+    if(i>=0) day.exercises.splice(i, 1);
+  }else if(op.op==="replace"){
+    if(exIndex(day, op.exercise[0])>=0){   // neue Übung schon da: nur die alte entfernen
+      const i = exIndex(day, op.name); if(i>=0) day.exercises.splice(i, 1);
+      return;
+    }
+    const i = exIndex(day, op.name);
+    if(i>=0) day.exercises.splice(i, 1, buildExercise(op.exercise));
+    else day.exercises.push(buildExercise(op.exercise));
+  }else if(op.op==="set"){
+    const i = exIndex(day, op.name);
+    if(i>=0) Object.assign(day.exercises[i], op.fields);
+  }
 }
 
 // Pausenlänge je Übung (Sekunden). Ohne eigene Angabe richtet sie sich nach dem
@@ -97,6 +134,12 @@ export function newExercise(){
 }
 export function newDay(name){
   return { id:uid(), name:name||"Neuer Tag", exercises:[] };
+}
+export function newRoutineExercise(){
+  return { id:uid(), name:"", target:"", note:"", hold:0 };
+}
+export function newRoutineDay(name){
+  return { id:uid(), name:name||"Kurzprogramm", routine:true, exercises:[] };
 }
 export function selectPlan(id){
   if(!tdb.plans.some(p=>p.id===id)) return;
@@ -160,6 +203,19 @@ export function targetReps(ex, setIdx){
 export function startSession(dayId, date){
   const day = findDay(dayId);
   if(!day) return null;
+  if(day.routine){
+    // Kurzprogramm: abhaken statt Sätze loggen. sets bleibt leer, damit Auswertung,
+    // 1RM, Verlauf je Übung und Fortschritt-Chart diese Einheiten von selbst übergehen.
+    tdb.active = {
+      id:uid(), date, planId:tdb.plan.id, dayId, dayName:day.name, startedAt:Date.now(), routine:true,
+      exercises: day.exercises.map(ex=>({
+        exId:ex.id, name:ex.name, routine:true, target:ex.target||"", note:ex.note||"", hold:ex.hold||0,
+        done:false, sets:[],
+      })),
+    };
+    saveTraining();
+    return tdb.active;
+  }
   tdb.active = {
     id:uid(), date, planId:tdb.plan.id, dayId, dayName:day.name, startedAt:Date.now(),
     exercises: day.exercises.map(ex=>({
@@ -179,6 +235,7 @@ export const noWeight = r => !r.bodyweight && !(r.weight>0);
 
 // Entscheidet je Übung, ob gesteigert wird.
 export function evaluate(r){
+  if(r.routine) return { up:false, reason: r.done ? "done" : "skipped" };
   const done = r.sets.filter(s=>s.reps!=null);
   const allDone = done.length===r.sets.length && r.sets.length>0;
   const allTop = allDone && r.sets.every(s=>s.reps>=r.repMax);
@@ -196,6 +253,7 @@ export function finishSession(){
   if(!a) return null;
   const changes = [];
   a.exercises.forEach(r=>{
+    if(r.routine) return;   // Kurzprogramm: keine Gewichte, keine Steigerung
     const ev = evaluate(r);
     r.progressed = ev.up;
     r.reason = ev.reason;
@@ -240,7 +298,7 @@ export function deleteSession(id){
 export function e1rm(weight, reps){ return reps>0 ? weight*(1+reps/30) : weight; }
 export function bestSet(r, bodyKg){
   let best = null;
-  if(noWeight(r)) return null;
+  if(r.routine || !Array.isArray(r.sets) || noWeight(r)) return null;
   r.sets.forEach(s=>{
     if(s.reps==null || s.reps<=0) return;
     const load = r.bodyweight ? (bodyKg||0)+r.weight : r.weight;
@@ -255,14 +313,15 @@ export function historyByName(name){
   const key = normName(name);
   const out = [];
   sortedSessions().forEach(s=>s.exercises.forEach(r=>{
-    if(normName(r.name)===key && r.sets.some(y=>y.reps!=null)) out.push({ s, r });
+    if(!r.routine && normName(r.name)===key && (r.sets||[]).some(y=>y.reps!=null)) out.push({ s, r });
   }));
   return out;
 }
 export function exerciseNames(){
   const seen = new Map();
-  tdb.plan.days.forEach(d=>d.exercises.forEach(e=>{ if(e.name.trim() && !seen.has(normName(e.name))) seen.set(normName(e.name), e.name.trim()); }));
-  tdb.sessions.forEach(s=>s.exercises.forEach(e=>{ if(e.name && !seen.has(normName(e.name))) seen.set(normName(e.name), e.name.trim()); }));
+  // Nur Kraftübungen: Kurzprogramme haben keine Gewichte und gehören nicht ins Fortschritt-Chart
+  tdb.plan.days.filter(d=>!d.routine).forEach(d=>d.exercises.forEach(e=>{ if(e.name.trim() && !seen.has(normName(e.name))) seen.set(normName(e.name), e.name.trim()); }));
+  tdb.sessions.filter(s=>!s.routine).forEach(s=>s.exercises.forEach(e=>{ if(e.name && !e.routine && !seen.has(normName(e.name))) seen.set(normName(e.name), e.name.trim()); }));
   return [...seen.values()];
 }
 

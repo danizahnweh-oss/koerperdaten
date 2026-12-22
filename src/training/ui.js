@@ -1,6 +1,6 @@
 import {
   tdb, tbus, emitTraining, saveTraining, uid, roundW,
-  newExercise, newDay, findDay, suggestedDayId, sortedSessions, lastResultFor, stallCount,
+  newExercise, newDay, newRoutineExercise, newRoutineDay, findDay, suggestedDayId, sortedSessions, lastResultFor, stallCount,
   startSession, cancelSession, finishSession, deleteSession, evaluate,
   bestSet, historyByName, exerciseNames, normName, restFor, selectPlan, noWeight,
 } from "./store.js";
@@ -78,7 +78,7 @@ function renderToday(){
       ${days.map(d=>`
         <button type="button" class="day-card${d.id===pickedDay?" active":""}" role="radio" aria-checked="${d.id===pickedDay}" data-day="${d.id}">
           <span class="dc-name">${esc(d.name)}</span>
-          <span class="dc-meta">${d.exercises.length} Übungen${d.id===sug?` <span class="dc-next">als Nächstes</span>`:""}</span>
+          <span class="dc-meta">${d.routine?`<span class="dc-kind">Kurzprogramm</span> · `:""}${d.exercises.length} Übungen${d.id===sug?` <span class="dc-next">als Nächstes</span>`:""}</span>
           <span class="dc-list">${d.exercises.map(e=>esc(e.name)).join(" · ")||"–"}</span>
         </button>`).join("")}
     </div>
@@ -112,7 +112,9 @@ function renderSession(box){
       <h2>${esc(a.dayName)}</h2>
       <span class="sub">${fmtDate(a.date)} · läuft</span>
     </div>
-    <p class="session-help">Pro Satz <b>+</b> tippen trägt das Ziel ein, dann mit − / + anpassen. Satz nicht sauber? Auf <b>Sauber</b> tippen. Nach jedem Satz startet der Pausentimer.${PLAN_INFO[a.planId] ? `<br>${PLAN_INFO[a.planId].clean}` : ""}</p>
+    <p class="session-help">${a.routine
+      ? "Kurzprogramm: ohne Gewichte und ohne Steigerung. Jede Übung nach der Vorgabe ausführen und auf <b>Erledigt</b> tippen."
+      : `Pro Satz <b>+</b> tippen trägt das Ziel ein, dann mit − / + anpassen. Satz nicht sauber? Auf <b>Sauber</b> tippen. Nach jedem Satz startet der Pausentimer.${PLAN_INFO[a.planId] ? `<br>${PLAN_INFO[a.planId].clean}` : ""}`}</p>
     ${planInfo(a.planId)}
     <div class="ex-list" id="exList"></div>
     <div class="form-actions">
@@ -120,21 +122,55 @@ function renderSession(box){
       <button type="button" class="btn primary big" id="tFinish">Training abschließen</button>
     </div>`;
   const list = $("exList");
-  a.exercises.forEach((r, i)=>list.appendChild(exerciseCard(r, i)));
+  a.exercises.forEach((r, i)=>list.appendChild(r.routine ? routineCard(r) : exerciseCard(r, i)));
 
   $("tCancel").onclick = ()=>{
     if(!confirm("Laufendes Training verwerfen? Eingetragene Sätze gehen verloren.")) return;
     cancelSession(); stopRest(); renderToday();
   };
   $("tFinish").onclick = ()=>{
-    const open = a.exercises.some(r=>r.sets.some(s=>s.reps==null));
-    if(open && !confirm("Nicht alle Sätze eingetragen. Trotzdem abschließen? Übungen mit fehlenden Sätzen werden nicht gesteigert.")) return;
+    if(a.routine){
+      if(a.exercises.some(r=>!r.done) && !confirm("Nicht alle Übungen abgehakt. Trotzdem abschließen?")) return;
+    }else{
+      const open = a.exercises.some(r=>r.sets.some(s=>s.reps==null));
+      if(open && !confirm("Nicht alle Sätze eingetragen. Trotzdem abschließen? Übungen mit fehlenden Sätzen werden nicht gesteigert.")) return;
+    }
     const res = finishSession();
     stopRest();
     pickedDay = null;   // nächster Tag der Rotation wird vorgeschlagen
     showSummary(res);
     emitTraining();
   };
+}
+
+// Kurzprogramm-Übung: Vorgabe, Notiz, optional Haltezeit als Countdown, Erledigt-Schalter.
+function routineCard(r){
+  const card = document.createElement("article");
+  card.className = "ex-card rt-card";
+  const demo = demoFor(r.name);
+  card.innerHTML = `
+    <div class="ex-head">
+      <h3>${esc(r.name)}</h3>
+      <span class="ex-scheme">${esc(r.target)}</span>
+    </div>
+    ${r.note ? `<div class="ex-note">${esc(r.note)}</div>` : ""}
+    ${demo ? demoHTML(demo) : ""}
+    <div class="rt-actions">
+      ${r.hold>0 ? `<button type="button" class="btn rt-hold">Haltezeit ${fmtRest(r.hold)} starten</button>` : ""}
+      <button type="button" class="rt-done"></button>
+    </div>`;
+  if(demo) bindDemo(card.querySelector(".ex-demo"), demo);
+  const btn = card.querySelector(".rt-done");
+  const sync = ()=>{
+    btn.setAttribute("aria-pressed", r.done);
+    btn.textContent = r.done ? "✓ Erledigt" : "Erledigt";
+    card.classList.toggle("ok", r.done);
+  };
+  btn.onclick = ()=>{ r.done = !r.done; sync(); saveTraining(); };
+  const hold = card.querySelector(".rt-hold");
+  if(hold) hold.onclick = ()=>startRest(r.hold, r.name, "hold");
+  sync();
+  return card;
 }
 
 function exerciseCard(r, idx){
@@ -244,6 +280,20 @@ function showSummary(res){
   if(!res) return;
   const ups = res.changes.filter(c=>c.up);
   const bg = $("tSummary");
+  if(res.session.routine){
+    const n = res.session.exercises.filter(r=>r.done).length;
+    bg.querySelector(".modal").innerHTML = `
+      <h3>Kurzprogramm gespeichert</h3>
+      <p>${esc(res.session.dayName)} · ${fmtDate(res.session.date)} · ${n} von ${res.session.exercises.length} erledigt</p>
+      <ul class="sum-list">
+        ${res.session.exercises.map(r=>`<li class="${r.done?"up":""}"><span>${esc(r.name)}</span><span>${r.done?"✓":"–"}</span></li>`).join("")}
+      </ul>
+      <div class="modal-actions"><button type="button" class="btn primary" id="tSumOk">Weiter</button></div>`;
+    bg.classList.add("open");
+    $("tSumOk").focus();
+    $("tSumOk").onclick = ()=>bg.classList.remove("open");
+    return;
+  }
   bg.querySelector(".modal").innerHTML = `
     <h3>${ups.length ? `Stark. ${ups.length}× Steigerung` : "Training gespeichert"}</h3>
     <p>${esc(res.session.dayName)} · ${fmtDate(res.session.date)}</p>
@@ -297,7 +347,7 @@ function drawProgressChart(){
 
   const first = data[0].v, cur = data.at(-1).v, diff = cur-first;
   const current = [];
-  tdb.plan.days.forEach(d=>d.exercises.forEach(e=>{
+  tdb.plan.days.filter(d=>!d.routine).forEach(d=>d.exercises.forEach(e=>{
     if(normName(e.name)===normName(progressName)) current.push(`${esc(d.name.split(/\s+[–-]\s+/)[0])}: <b>${e.bodyweight?"KG + "+kg(e.weight):loadLabel(e)}</b>`);
   }));
   const rel = bw && !data.at(-1).r.bodyweight ? ` · <b>${fmtNum(cur/bw)} ×</b> Körpergewicht` : "";
@@ -317,7 +367,7 @@ function renderPlan(){
     det.open = openDays.has(d.id);
     det.addEventListener("toggle", ()=>{ det.open ? openDays.add(d.id) : openDays.delete(d.id); });
     det.innerHTML = `
-      <summary><span class="pd-name">${esc(d.name)}</span><span class="pd-meta">${d.exercises.map(e=>esc(e.name)).join(" · ")||"keine Übungen"}</span></summary>
+      <summary><span class="pd-name">${esc(d.name)}${d.routine?` <span class="dc-kind">Kurzprogramm</span>`:""}</span><span class="pd-meta">${d.exercises.map(e=>esc(e.name)).join(" · ")||"keine Übungen"}</span></summary>
       <div class="pd-body">
         <div class="pd-top">
           <div class="field grow"><label>Name des Tages</label><input type="text" class="pd-title" value="${esc(d.name)}"></div>
@@ -337,17 +387,23 @@ function renderPlan(){
       if(!confirm(`Tag „${d.name}" mit allen Übungen aus dem Plan löschen? Vergangene Einheiten bleiben erhalten.`)) return;
       tdb.plan.days.splice(di,1); commit();
     };
-    det.querySelector('[data-act="addex"]').onclick = ()=>{ d.exercises.push(newExercise()); openDays.add(d.id); commit(true); };
+    det.querySelector('[data-act="addex"]').onclick = ()=>{ d.exercises.push(d.routine ? newRoutineExercise() : newExercise()); openDays.add(d.id); commit(true); };
 
     const list = det.querySelector(".pe-list");
-    d.exercises.forEach((ex, ei)=>list.appendChild(exerciseEditor(d, ex, ei)));
+    d.exercises.forEach((ex, ei)=>list.appendChild(d.routine ? routineEditor(d, ex, ei) : exerciseEditor(d, ex, ei)));
     box.appendChild(det);
   });
 
   const add = document.createElement("button");
   add.type = "button"; add.className = "btn ghost"; add.textContent = "+ Trainingstag";
   add.onclick = ()=>{ const d = newDay("Tag "+(tdb.plan.days.length+1)); tdb.plan.days.push(d); openDays.add(d.id); commit(); };
-  box.appendChild(add);
+  const addR = document.createElement("button");
+  addR.type = "button"; addR.className = "btn ghost"; addR.textContent = "+ Kurzprogramm-Tag";
+  addR.onclick = ()=>{ const d = newRoutineDay("Kurzprogramm "+(tdb.plan.days.length+1)); tdb.plan.days.push(d); openDays.add(d.id); commit(); };
+  const row = document.createElement("div");
+  row.className = "pd-add";
+  row.append(add, addR);
+  box.appendChild(row);
 }
 
 function exerciseEditor(day, ex, ei){
@@ -397,6 +453,39 @@ function exerciseEditor(day, ex, ei){
   return el;
 }
 
+// Kurzprogramm-Übung im Plan-Editor: Name, Vorgabe (Text), Haltezeit für den Countdown, Notiz.
+function routineEditor(day, ex, ei){
+  const el = document.createElement("div");
+  el.className = "pe-row";
+  el.innerHTML = `
+    <div class="pe-top">
+      <div class="field grow"><label>Übung</label><input type="text" data-k="name" value="${esc(ex.name)}" placeholder="z. B. Dead Bug"></div>
+      <button type="button" class="icon-btn" data-act="up" aria-label="Übung nach oben" ${ei===0?"disabled":""}>↑</button>
+      <button type="button" class="icon-btn" data-act="down" aria-label="Übung nach unten" ${ei===day.exercises.length-1?"disabled":""}>↓</button>
+      <button type="button" class="icon-btn danger" data-act="del" aria-label="Übung löschen">✕</button>
+    </div>
+    <div class="pe-grid rt-grid">
+      <div class="field"><label>Vorgabe</label><input type="text" data-k="target" value="${esc(ex.target)}" placeholder="z. B. 3 × 10"></div>
+      <div class="field"><label>Haltezeit (Sek.)</label><input type="number" inputmode="numeric" step="5" min="0" data-k="hold" value="${ex.hold||0}"></div>
+    </div>
+    <div class="field"><label>Notiz</label><input type="text" data-k="note" value="${esc(ex.note)}" placeholder="Ausführungshinweis"></div>`;
+  el.querySelectorAll("[data-k]").forEach(inp=>inp.addEventListener("change", ()=>{
+    const k = inp.dataset.k;
+    if(k==="hold"){
+      let v = parseInt(inp.value, 10);
+      ex.hold = isNaN(v) || v<0 ? 0 : Math.min(600, v);
+    }else ex[k] = inp.value.trim();
+    commit(false);
+  }));
+  el.querySelector('[data-act="up"]').onclick = ()=>{ move(day.exercises, ei, -1); commit(true); };
+  el.querySelector('[data-act="down"]').onclick = ()=>{ move(day.exercises, ei, 1); commit(true); };
+  el.querySelector('[data-act="del"]').onclick = ()=>{
+    if(!confirm(`„${ex.name||"Übung"}" aus dem Plan löschen?`)) return;
+    day.exercises.splice(ei,1); commit(true);
+  };
+  return el;
+}
+
 function move(arr, i, d){
   const j = i+d;
   if(j<0 || j>=arr.length) return;
@@ -408,7 +497,7 @@ function commit(rerenderPlan=true){
   if(rerenderPlan) renderPlan();
   else document.querySelectorAll(".plan-day").forEach((det,i)=>{
     const d = tdb.plan.days[i]; if(!d) return;
-    det.querySelector(".pd-name").textContent = d.name;
+    det.querySelector(".pd-name").innerHTML = esc(d.name)+(d.routine?` <span class="dc-kind">Kurzprogramm</span>`:"");
     det.querySelector(".pd-meta").textContent = d.exercises.map(e=>e.name).join(" · ")||"keine Übungen";
   });
   if(!tdb.active) renderToday();
@@ -424,11 +513,13 @@ function renderHistory(){
   box.innerHTML = s.map(x=>`
     <div class="hist-item">
       <div class="hist-head">
-        <div><b>${esc(x.dayName)}</b><span class="sub"> · ${fmtDate(x.date)}</span></div>
+        <div><b>${esc(x.dayName)}</b><span class="sub"> · ${fmtDate(x.date)}${x.routine?" · Kurzprogramm":""}</span></div>
         <button type="button" class="icon-btn danger" data-del="${x.id}" aria-label="Einheit vom ${fmtDate(x.date)} löschen">✕</button>
       </div>
       <ul class="hist-ex">
-        ${x.exercises.filter(r=>r.sets.some(y=>y.reps!=null)).map(r=>`
+        ${x.routine
+          ? x.exercises.map(r=>`<li><span>${esc(r.name)}</span><span class="mono">${r.done?"✓":"–"}</span></li>`).join("")
+          : x.exercises.filter(r=>(r.sets||[]).some(y=>y.reps!=null)).map(r=>`
           <li><span>${esc(r.name)}${r.progressed?' <span class="up-tag">▲</span>':""}</span>
           <span class="mono">${loadLabel(r)} × ${r.sets.map(y=>y.reps==null?"–":y.reps+(y.clean?"":"*")).join(" · ")}</span></li>`).join("")}
       </ul>

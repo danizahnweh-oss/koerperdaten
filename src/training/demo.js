@@ -104,6 +104,8 @@ function frontMarkup(sc, t){
 }
 
 export const viewBoxOf = demo => demo.scene.vb || "0 0 240 180";
+// Demos ohne scene (Kurzprogramme) zeigen nur Technikpunkte und Videosuche.
+export const hasFigure = demo => !!demo.scene;
 export function demoMarkup(demo, t){
   return demo.scene.view==="front" ? frontMarkup(demo.scene, t) : sideMarkup(demo.scene, t);
 }
@@ -134,14 +136,15 @@ const reducedMotion = () => typeof matchMedia==="function" && matchMedia("(prefe
 
 // Aufklappbarer Block für die Übungskarte.
 export function demoHTML(demo){
+  const fig = hasFigure(demo);
   return `<details class="ex-demo">
-    <summary>Ausführung ansehen</summary>
+    <summary>${fig ? "Ausführung ansehen" : "Technik ansehen"}</summary>
     <div class="dm-wrap">
-      <div class="dm-stage"></div>
+      ${fig ? `<div class="dm-stage"></div>
       <div class="dm-bar">
-        <span class="dm-cap">${esc(demo.title)} · ${demo.scene.view==="front" ? "von vorn" : "von der Seite"}${demo.scene.bar ? " · gestrichelt: Weg der Hantel" : ""}</span>
+        <span class="dm-cap">${esc(demo.title)} · ${demo.scene.view==="front" ? "von vorn" : "von der Seite"}${demo.scene.bar||demo.scene.view==="front" ? ` · gestrichelt: Weg der ${demo.scene.bar ? "Hantel" : "Hand"}` : ""}</span>
         <button type="button" class="dm-mode"></button>
-      </div>
+      </div>` : ""}
       <ul class="dm-cues">${demo.cues.map(c=>`<li>${esc(c)}</li>`).join("")}</ul>
       ${demo.grip ? `<div class="dm-grip">
         <svg viewBox="0 0 240 26" role="img" aria-label="${esc(demo.grip.text)}">${gripMarkup(demo.grip)}</svg>
@@ -156,6 +159,7 @@ export function demoHTML(demo){
 // Umschalter zwischen Animation und zwei Standbildern (Start/Ende);
 // bei "Bewegung reduzieren" starten die Standbilder.
 export function bindDemo(details, demo){
+  if(!hasFigure(demo)) return;
   const stage = details.querySelector(".dm-stage"), btn = details.querySelector(".dm-mode");
   const vb = viewBoxOf(demo), label = `Bewegungsablauf ${esc(demo.title)}`;
   let still = reducedMotion(), raf = 0;

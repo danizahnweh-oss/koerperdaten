@@ -82,16 +82,27 @@ Körpergewichtsübungen nutzen das zuletzt gemessene Körpergewicht.
 **Pläne:** Im Start-Bereich zwischen "Standard" und "Oberkörper-Fokus" umschalten. Jeder Plan
 behält eigene Gewichte und Tagesfolge; der Plan-Editor bearbeitet den aktiven Plan. Verlauf und
 Fortschritt laufen über alle Pläne weiter. Gewicht 0 = noch offen, dann keine Steigerung.
+Bei Kurzhantelübungen gilt das Gewicht pro Hantel.
+
+**Kurzprogramm-Tage:** Neben Krafttagen kennt ein Plan Kurzprogramme (z. B. Rumpf und
+Beweglichkeit im Oberkörper-Fokus am Dienstag und Donnerstag). Jede Übung hat eine Vorgabe als
+Text („3 × 20–30 s“) und eine Notiz, aber kein Gewicht und keine Steigerung. Im Training wird sie
+abgehakt; Halteübungen haben einen Knopf, der die Haltezeit als Countdown startet. Die Einheit
+steht im Verlauf, zählt für „Einheiten diese Woche“ und läuft in der Tagesfolge mit, taucht aber
+nicht im Fortschritt-Chart auf. Im Plan-Editor über „+ Kurzprogramm-Tag“ anlegen.
 
 **Ausführung ansehen:** Jede Übungskarte im laufenden Training hat einen aufklappbaren Block mit
 einer gezeichneten Figur, die die Bewegung zwischen Start- und Endposition zeigt (umschaltbar auf
 zwei Standbilder), dazu Technikpunkte, die Griffbreite und ein Link zur Videosuche. Die Figur ist
 selbst gezeichnet (keine Fotos, keine fremden Bildrechte) und läuft offline. Zugeordnet wird über
-den Übungsnamen (`demos.js`, Liste `RULES`); Übungen ohne Treffer zeigen den Block nicht.
+den Übungsnamen (`demos.js`, Liste `RULES`, spezifische Regeln zuerst); Übungen ohne Treffer zeigen
+den Block nicht. Kurzprogramm-Übungen und Reverse Flys zeigen nur Technikpunkte und die Videosuche, ohne Figur.
 
 **Plan-Ergänzungen:** Die mitgelieferten Pläne werden nur einmal angelegt und liegen danach im
-Browser. Neue Übungen für einen schon gespeicherten Plan kommen über `PLAN_PATCHES` in `plans.js`:
-einmalig eingefügt, eigene Gewichte und Änderungen bleiben erhalten.
+Browser. Änderungen an einem schon gespeicherten Plan kommen über `PLAN_PATCHES` in `plans.js`.
+Ein Patch besteht aus Schritten (Übung einfügen, entfernen, ersetzen, Felder setzen, Tag einfügen)
+und läuft genau einmal. Gewichte und Verlauf bleibender Übungen ändern sich nicht; wer danach
+etwas löscht, bekommt es nicht zurück. Neu angelegte Pläne haben den Zielzustand schon.
 
 **Pausentimer:** Nach jedem eingetragenen Satz startet unten ein Countdown (außer nach dem
 letzten Satz der Einheit). Länge pro Übung im Plan einstellbar ("Pause (Sek.)", 0 = aus);
