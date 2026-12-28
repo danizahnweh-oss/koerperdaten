@@ -1,5 +1,5 @@
 import {
-  tdb, tbus, emitTraining, saveTraining, uid, roundW,
+  tdb, tbus, emitTraining, saveTraining, uid, roundW, isDumbbell, nextStep, prevStep, snapStep, nextWeight,
   newExercise, newDay, newRoutineExercise, newRoutineDay, findDay, suggestedDayId, sortedSessions, lastResultFor, stallCount,
   startSession, cancelSession, finishSession, deleteSession, evaluate,
   bestSet, historyByName, exerciseNames, normName, restFor, selectPlan, noWeight,
@@ -19,7 +19,7 @@ const kg = w => fmtNum(w)+" kg";
 const scheme = ex => `${ex.sets} × ${ex.repMin===ex.repMax ? ex.repMin : ex.repMin+"–"+ex.repMax}`;
 const bodyKg = () => latestOf("weight")?.v ?? null;
 const fmtRest = s => Math.floor(s/60)+":"+String(s%60).padStart(2,"0");
-const loadLabel = r => r.bodyweight ? (r.weight ? `KG + ${kg(r.weight)}` : "Körpergewicht") : noWeight(r) ? "Gewicht offen" : kg(r.weight);
+const loadLabel = r => r.bodyweight ? (r.weight ? `KG + ${kg(r.weight)}` : "Körpergewicht") : noWeight(r) ? "Gewicht offen" : kg(r.weight)+(isDumbbell(r) ? " pro Hantel" : "");
 
 let pickedDay = null;       // im Start-Panel gewählter Tag
 let progressName = null;    // im Fortschritt-Chart gewählte Übung
@@ -183,7 +183,7 @@ function exerciseCard(r, idx){
   card.innerHTML = `
     <div class="ex-head">
       <h3>${esc(r.name)}</h3>
-      <span class="ex-scheme">${scheme({sets:r.sets.length, repMin:r.repMin, repMax:r.repMax})}${restFor(r)>0?` · ${fmtRest(restFor(r))} Pause`:""}</span>
+      <span class="ex-scheme">${scheme({sets:r.sets.length, repMin:r.repMin, repMax:r.repMax})}${r.perArm?" je Arm":""}${restFor(r)>0?` · ${fmtRest(restFor(r))} Pause`:""}</span>
     </div>
     <div class="ex-load">
       <button type="button" class="step" data-w="-1" aria-label="Gewicht verringern">−</button>
@@ -195,7 +195,7 @@ function exerciseCard(r, idx){
       : "Erstes Mal mit dieser Übung"}${r.bodyweight && bw ? ` · Körpergewicht ${kg(bw)}` : ""}</div>
     ${r.note ? `<div class="ex-note">${esc(r.note)}</div>` : ""}
     ${demo ? demoHTML(demo) : ""}
-    ${stall>=3 ? `<div class="ex-hint">Seit ${stall} Einheiten keine Steigerung. Tipp: Gewicht um ca. 10 % senken und neu aufbauen.</div>` : ""}
+    ${stall>=3 && !(isDumbbell(r) && nextStep(r.weight)==null) ? `<div class="ex-hint">Seit ${stall} Einheiten keine Steigerung. Tipp: Gewicht um ca. 10 % senken und neu aufbauen.</div>` : ""}
     <div class="sets"></div>
     <div class="ex-verdict" aria-live="polite"></div>`;
 
@@ -247,8 +247,9 @@ function exerciseCard(r, idx){
   });
 
   card.querySelectorAll("[data-w]").forEach(b=>b.onclick=()=>{
-    const step = r.increment>0 ? r.increment : 1;
-    r.weight = Math.max(0, roundW(r.weight + step*(+b.dataset.w)));
+    const dir = +b.dataset.w;
+    if(isDumbbell(r)) r.weight = (dir>0 ? nextStep(r.weight) : prevStep(r.weight)) ?? r.weight;   // Stufe, an den Enden bleibt sie stehen
+    else r.weight = Math.max(0, roundW(r.weight + (r.increment>0 ? r.increment : 1)*dir));
     update();
   });
 
@@ -256,9 +257,9 @@ function exerciseCard(r, idx){
     card.querySelector(".ex-weight").textContent = loadLabel(r);
     const ev = evaluate(r);
     const v = card.querySelector(".ex-verdict");
-    const next = roundW(r.weight + r.increment);
     const msg = {
-      top:        `Alle Sätze sauber am Ziel → nächstes Mal <b>${r.bodyweight?"KG + ":""}${kg(next)}</b>`,
+      top:        `Alle Sätze sauber am Ziel → nächstes Mal <b>${loadLabel({ ...r, weight:nextWeight(r) })}</b>`,
+      max:        `Höchste Kurzhantel-Stufe erreicht. Weiter mit <b>mehr Wiederholungen</b>: im Plan „Wdh. bis“ erhöhen`,
       noweight:   `Gewicht noch offen. Stell oben ein, womit du trainiert hast`,
       unclean:    `Wdh. geschafft, aber nicht alle sauber → Gewicht bleibt`,
       reps:       r.repMin===r.repMax
@@ -302,8 +303,8 @@ function showSummary(res){
         <li class="${c.up?"up":""}">
           <span>${esc(c.name)}</span>
           <span>${c.up
-            ? `${kg(c.from)} → <b>${kg(c.to)}</b> ▲`
-            : `${c.reason==="noweight" ? "Gewicht offen" : "bleibt "+kg(c.to)} <small>${{unclean:"nicht sauber",reps:"Wdh. fehlen",incomplete:"Sätze offen"}[c.reason]||""}</small>`}</span>
+            ? `${kg(c.from)} → <b>${kg(c.to)}${c.equip==="kh"?" pro Hantel":""}</b> ▲`
+            : `${c.reason==="noweight" ? "Gewicht offen" : "bleibt "+kg(c.to)+(c.equip==="kh"?" pro Hantel":"")} <small>${{unclean:"nicht sauber",reps:"Wdh. fehlen",incomplete:"Sätze offen",max:"höchste Stufe, mehr Wiederholungen"}[c.reason]||""}</small>`}</span>
         </li>`).join("") || "<li>Keine Sätze eingetragen.</li>"}
     </ul>
     <div class="modal-actions"><button type="button" class="btn primary" id="tSumOk">Weiter</button></div>`;
@@ -409,6 +410,7 @@ function renderPlan(){
 function exerciseEditor(day, ex, ei){
   const el = document.createElement("div");
   el.className = "pe-row";
+  const dumbbell = ex.equip==="kh";
   const n = (k, label, step, min=0) => `
     <div class="field"><label>${label}</label><input type="number" inputmode="decimal" step="${step}" min="${min}" data-k="${k}" value="${ex[k]}"></div>`;
   el.innerHTML = `
@@ -422,27 +424,36 @@ function exerciseEditor(day, ex, ei){
       ${n("sets","Sätze",1,1)}
       ${n("repMin","Wdh. von",1,1)}
       ${n("repMax","Wdh. bis",1,1)}
-      ${n("weight", ex.bodyweight?"Zusatz (kg)":"Gewicht (kg)",0.25)}
-      ${n("increment","Steigerung (kg)",0.25)}
+      ${dumbbell
+        ? `<div class="field"><label>kg pro Hantel</label><select data-k="weight">
+            <option value="0">offen</option>${tdb.dbSteps.map(s=>`<option value="${s}" ${s===ex.weight?"selected":""}>${fmtNum(s)}</option>`).join("")}</select></div>`
+        : n("weight", ex.bodyweight?"Zusatz (kg)":"Gewicht (kg)",0.25)+n("increment","Steigerung (kg)",0.25)}
       <div class="field"><label>Pause (Sek.)</label><input type="number" inputmode="numeric" step="15" min="0" data-k="restSec" value="${restFor(ex)}"></div>
+      <div class="field pe-equip"><label>Gerät</label><select data-k="equip"><option value="">Langhantel / anderes</option><option value="kh" ${dumbbell?"selected":""}>Kurzhantel</option></select></div>
     </div>
-    <label class="check"><input type="checkbox" data-k="bodyweight" ${ex.bodyweight?"checked":""}> Körpergewichtsübung (Gewicht = Zusatzlast, nutzt dein Körpergewicht)</label>`;
+    ${dumbbell ? `<label class="check"><input type="checkbox" data-k="perArm" ${ex.perArm?"checked":""}> Einarmig (Wiederholungen je Arm)</label>`
+      : `<label class="check"><input type="checkbox" data-k="bodyweight" ${ex.bodyweight?"checked":""}> Körpergewichtsübung (Gewicht = Zusatzlast, nutzt dein Körpergewicht)</label>`}`;
 
   el.querySelectorAll("[data-k]").forEach(inp=>inp.addEventListener("change", ()=>{
     const k = inp.dataset.k;
     if(k==="name") ex.name = inp.value.trim();
-    else if(k==="bodyweight") ex.bodyweight = inp.checked;
+    else if(k==="bodyweight" || k==="perArm") ex[k] = inp.checked;
+    else if(k==="equip"){
+      ex.equip = inp.value;
+      if(ex.equip==="kh"){ ex.bodyweight = false; ex.weight = snapStep(ex.weight); }
+      else{ ex.perArm = false; if(!(ex.increment>0)) ex.increment = 2.5; }
+    }
     else{
       let v = parseFloat(String(inp.value).replace(",","."));
       if(isNaN(v) || v<0) v = 0;
       if(k==="sets"||k==="repMin"||k==="repMax") v = Math.max(1, Math.round(v));
-      if(k==="weight"||k==="increment") v = roundW(v);
+      if(k==="weight"||k==="increment") v = dumbbell ? snapStep(v) : roundW(v);
       if(k==="restSec") v = Math.min(900, Math.round(v));
       ex[k] = v;
       if(k==="repMin" && ex.repMax<v) ex.repMax = v;
       if(k==="repMax" && ex.repMin>v) ex.repMin = v;
     }
-    commit(k==="bodyweight"||k==="repMin"||k==="repMax");
+    commit(k==="bodyweight"||k==="equip"||k==="repMin"||k==="repMax");
   }));
   el.querySelector('[data-act="up"]').onclick = ()=>{ move(day.exercises, ei, -1); commit(true); };
   el.querySelector('[data-act="down"]').onclick = ()=>{ move(day.exercises, ei, 1); commit(true); };

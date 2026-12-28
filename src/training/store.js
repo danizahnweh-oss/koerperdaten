@@ -1,7 +1,8 @@
 // Trainings-Zustand: Plan, laufende Einheit, abgeschlossene Einheiten.
 // Progression: doppelte Progression. Alle Sätze am oberen Ende des
-// Wiederholungsbereichs UND sauber ausgeführt -> nächstes Mal +Steigerung.
-import { STANDARD_ID, STANDARD_DAYS, ALT_PLANS, PLAN_PATCHES } from "./plans.js";
+// Wiederholungsbereichs UND sauber ausgeführt -> nächstes Mal +Steigerung,
+// bei Kurzhantelübungen die nächsthöhere Stufe der Kurzhantel-Stufen.
+import { STANDARD_ID, STANDARD_DAYS, ALT_PLANS, PLAN_PATCHES, DEFAULT_DB_STEPS } from "./plans.js";
 
 const TKEY = "koerperdaten.training.v1";
 
@@ -11,7 +12,7 @@ export function emitTraining(){ tbus.dispatchEvent(new Event("change")); }
 export const tdb = load();
 
 function load(){
-  const def = withPlan({ plans:[], planId:STANDARD_ID, sessions:[], active:null, seeded:false, patches:[], rest:null, restSound:true });
+  const def = withPlan({ plans:[], planId:STANDARD_ID, sessions:[], active:null, seeded:false, patches:[], rest:null, restSound:true, dbSteps:[...DEFAULT_DB_STEPS] });
   try{
     const d = JSON.parse(localStorage.getItem(TKEY));
     if(!d || typeof d!=="object") return def;
@@ -24,10 +25,17 @@ function load(){
       patches: Array.isArray(d.patches) ? d.patches : [],   // schon eingespielte Plan-Ergänzungen
       rest: d.rest || null,                 // laufende Pause {endAt,total,label}
       restSound: d.restSound!==false,
+      dbSteps: cleanSteps(d.dbSteps) || [...DEFAULT_DB_STEPS],   // Kurzhantel-Stufen (kg pro Hantel)
     });
   }catch(e){ return def; }
 }
 
+// Liste prüfen: positive Zahlen, sortiert, ohne Doppelte. null, wenn nichts Brauchbares übrig bleibt.
+function cleanSteps(list){
+  if(!Array.isArray(list)) return null;
+  const s = [...new Set(list.map(Number).filter(v=>v>0 && v<=200).map(v=>Math.round(v*100)/100))].sort((a,b)=>a-b);
+  return s.length ? s : null;
+}
 // Als Funktionsdeklaration, weil load() oben läuft, bevor ein "const" hier initialisiert wäre.
 // (Als const warf readPlans beim Laden einen Fehler, und der gespeicherte Stand wurde verworfen.)
 function validPlan(p){ return !!p && typeof p.id==="string" && Array.isArray(p.days); }
@@ -49,6 +57,35 @@ export function saveTraining(){
 export const uid = () => Math.random().toString(36).slice(2,10) + Date.now().toString(36).slice(-4);
 export const roundW = w => Math.round(w*4)/4;   // auf 0,25 kg
 
+// ---------- Kurzhanteln ----------
+// Einheiten von früher kennen das Kennzeichen nicht: dann zählt die Übung im Plan.
+export const isDumbbell = r => r.equip==="kh" || (r.equip===undefined && !!r.exId && findExercise(r.exId)?.equip==="kh");
+const EPS = 0.001;
+export const nextStep = w => tdb.dbSteps.find(s=>s>w+EPS) ?? null;                 // null = höchste Stufe
+export const prevStep = w => tdb.dbSteps.filter(s=>s<w-EPS).at(-1) ?? null;
+// Nächstliegende Stufe, bei Gleichstand die leichtere. 0 (Gewicht offen) bleibt 0.
+export const snapStep = w => w>0 ? tdb.dbSteps.reduce((a,b)=>Math.abs(b-w)<Math.abs(a-w)-EPS ? b : a) : 0;
+function snapPlanWeights(){
+  tdb.plans.forEach(p=>p.days.forEach(d=>{ if(!d.routine) d.exercises.forEach(e=>{ if(e.equip==="kh") e.weight = snapStep(e.weight); }); }));
+  tdb.active?.exercises.forEach(r=>{ if(!r.routine && isDumbbell(r)) r.weight = snapStep(r.weight); });
+}
+export const formatDbSteps = () => tdb.dbSteps.join(", ");
+// "2.5, 3.5" und "2,5; 3,5" (auch "2,5, 3,5") verstehen.
+export function parseDbSteps(text){
+  const t = String(text||"").trim();
+  const parts = t.includes(".") ? t.split(/[;,\s]+/) : /;|,\s|\d\s+\d/.test(t) ? t.split(/\s*;\s*|,\s+|\s+/) : t.split(",");
+  const nums = parts.filter(Boolean).map(p=>Number(p.replace(",",".")));
+  return nums.some(v=>!(v>0 && v<=200)) ? null : cleanSteps(nums);
+}
+export function setDbSteps(list){
+  const s = cleanSteps(list);
+  if(!s) return false;
+  tdb.dbSteps = s;
+  snapPlanWeights();
+  saveTraining();
+  return true;
+}
+
 // Mitgelieferte Pläne einmalig anlegen, danach frei editierbar.
 const buildExercise = ([n,weight,sets,repMin,repMax,increment,extra]) => ({ id:uid(), name:n, weight, sets, repMin, repMax, increment, bodyweight:false, ...extra });
 // Kurzprogramm-Übung: nur Name, Vorgabe als Text, Notiz, optional Haltezeit (Sek.)
@@ -68,6 +105,7 @@ function seedPlans(){
     if(!tdb.plans.some(p=>p.id===a.id)){ tdb.plans.push({ id:a.id, name:a.name, days:buildDays(a.days) }); fresh.push(a.id); }
   });
   applyPatches(fresh);
+  snapPlanWeights();
   saveTraining();
 }
 // Spielt jede Ergänzung aus PLAN_PATCHES genau einmal in den gespeicherten Plan ein.
@@ -82,8 +120,9 @@ function applyPatches(fresh=[]){
     pa.ops.forEach(op=>applyOp(plan, op));
   });
 }
-const findPatchDay = (plan, word, idx) => {
+const findPatchDay = (plan, word, idx, routine) => {
   const w = normName(word);
+  if(routine) return plan.days.find(d=>d.routine && normName(d.name).startsWith(w));
   return plan.days.find(d=>!d.routine && normName(d.name).startsWith(w))
       || (idx!=null && plan.days[idx] && !plan.days[idx].routine ? plan.days[idx] : null);
 };
@@ -96,7 +135,7 @@ function applyOp(plan, op){
     plan.days.splice(after>=0 ? after+1 : plan.days.length, 0, buildDay(op.dayDef));
     return;
   }
-  const day = findPatchDay(plan, op.day, op.dayIndex);
+  const day = findPatchDay(plan, op.day, op.dayIndex, op.routine);
   if(!day) return;
   if(op.op==="insert"){
     if(exIndex(day, op.exercise[0])>=0) return;
@@ -115,7 +154,11 @@ function applyOp(plan, op){
     else day.exercises.push(buildExercise(op.exercise));
   }else if(op.op==="set"){
     const i = exIndex(day, op.name);
-    if(i>=0) Object.assign(day.exercises[i], op.fields);
+    if(i<0) return;
+    const ex = day.exercises[i];
+    Object.assign(ex, op.fields);
+    if(op.weightIfOpen && !(ex.weight>0)) ex.weight = op.weightIfOpen;
+    if(op.appendNote && !(ex.note||"").includes(op.appendNote)) ex.note = [ex.note, op.appendNote].filter(Boolean).join(" ");
   }
 }
 
@@ -220,7 +263,7 @@ export function startSession(dayId, date){
     id:uid(), date, planId:tdb.plan.id, dayId, dayName:day.name, startedAt:Date.now(),
     exercises: day.exercises.map(ex=>({
       exId:ex.id, name:ex.name, weight:ex.weight, increment:ex.increment, restSec:restFor(ex),
-      repMin:ex.repMin, repMax:ex.repMax, bodyweight:!!ex.bodyweight, note:ex.note||"",
+      repMin:ex.repMin, repMax:ex.repMax, bodyweight:!!ex.bodyweight, note:ex.note||"", equip:ex.equip||"", perArm:!!ex.perArm,
       sets: Array.from({length:ex.sets}, (_,i)=>({ reps:null, clean:true, target:targetReps(ex,i) })),
     })),
   };
@@ -233,6 +276,9 @@ export function cancelSession(){ tdb.active=null; saveTraining(); }
 // Übung ohne festgelegtes Startgewicht (z. B. Trizepsstrecken im Alternativplan)
 export const noWeight = r => !r.bodyweight && !(r.weight>0);
 
+// Gewicht nach einer Steigerung: nächste Stufe (Kurzhantel) oder fester Betrag
+export const nextWeight = r => isDumbbell(r) ? (nextStep(r.weight) ?? r.weight) : roundW(r.weight + r.increment);
+
 // Entscheidet je Übung, ob gesteigert wird.
 export function evaluate(r){
   if(r.routine) return { up:false, reason: r.done ? "done" : "skipped" };
@@ -241,6 +287,7 @@ export function evaluate(r){
   const allTop = allDone && r.sets.every(s=>s.reps>=r.repMax);
   const allClean = allDone && r.sets.every(s=>s.clean);
   if(allDone && noWeight(r)) return { up:false, reason:"noweight" };
+  if(allTop && allClean && isDumbbell(r) && nextStep(r.weight)==null) return { up:false, reason:"max" };   // höchste Stufe
   if(allTop && allClean) return { up:true, reason:"top" };
   if(!allDone) return { up:false, reason: done.length ? "incomplete" : "skipped" };
   if(allTop && !allClean) return { up:false, reason:"unclean" };
@@ -261,12 +308,12 @@ export function finishSession(){
     if(!ex || ev.reason==="skipped") return;
     const from = ex.weight;
     // Arbeitsgewicht dieser Einheit ist die Basis (falls während des Trainings angepasst)
-    const to = ev.up ? roundW(r.weight + r.increment) : r.weight;
+    const to = ev.up ? nextWeight(r) : r.weight;
     if(to!==from){
       ex.weight = to;
       r.planFrom = from; r.planTo = to;
     }
-    changes.push({ name:r.name, from:r.weight, to, up:ev.up, reason:ev.reason, bodyweight:r.bodyweight });
+    changes.push({ name:r.name, from:r.weight, to, up:ev.up, reason:ev.reason, bodyweight:r.bodyweight, equip:isDumbbell(r) ? "kh" : "" });
   });
   a.finishedAt = Date.now();
   tdb.sessions.push(a);
@@ -326,7 +373,7 @@ export function exerciseNames(){
 }
 
 // ---------- Export / Import ----------
-export function exportTraining(){ return { plans:tdb.plans, planId:tdb.planId, sessions:tdb.sessions, patches:tdb.patches }; }
+export function exportTraining(){ return { plans:tdb.plans, planId:tdb.planId, sessions:tdb.sessions, patches:tdb.patches, dbSteps:tdb.dbSteps }; }
 export function importTraining(t){
   if(!t || typeof t!=="object") return 0;
   const done = Array.isArray(t.patches) ? t.patches : [];   // ältere Sicherungen kennen keine Ergänzungen
@@ -338,6 +385,8 @@ export function importTraining(t){
     tdb.patches = tdb.patches.filter(id=>!own.includes(id)).concat(own.filter(id=>done.includes(id)));
   });
   applyPatches();
+  tdb.dbSteps = cleanSteps(t.dbSteps) || tdb.dbSteps;
+  snapPlanWeights();
   if(tdb.plans.some(p=>p.id===t.planId)) tdb.planId = t.planId;
   let n = 0;
   if(Array.isArray(t.sessions)){

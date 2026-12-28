@@ -92,8 +92,10 @@ function frontMarkup(sc, t){
     const sh = [cx+side*shW, shY];
     const elbow = polar(sh, 90 - side*P.arm, L.upper*s);
     const hand = polar(elbow, 90 - side*(P.arm + (P.bend ?? 0)), L.fore*s);
-    const hip = [cx+side*hipW, hipY], ankle = [cx+side*(hipW+3*s), sc.floor-4];
-    out += `<polyline class="dm-limb" points="${pt(hip)} ${pt(ankle)} ${f(ankle[0]+side*6*s)},${f(ankle[1])}" stroke-width="${f(8.5*s)}"/>`;
+    // Sitzend von vorn: Oberschenkel zeigen zum Betrachter, Knie etwas tiefer und weiter außen als die Hüfte
+    const hip = [cx+side*hipW, hipY], ankle = [cx+side*(hipW+(sc.seated?7:3)*s), sc.floor-4];
+    const knee = sc.seated ? [cx+side*(hipW+7*s), hipY+7*s] : null;
+    out += `<polyline class="dm-limb" points="${pt(hip)} ${knee ? pt(knee)+" " : ""}${pt(ankle)} ${f(ankle[0]+side*6*s)},${f(ankle[1])}" stroke-width="${f(8.5*s)}"/>`;
     arms.push(`<polyline class="dm-arm" points="${pt(sh)} ${pt(elbow)} ${pt(hand)}" stroke-width="${f(7*s)}"/><circle class="dm-joint" cx="${f(elbow[0])}" cy="${f(elbow[1])}" r="${f(1.7*s)}"/>`);
     weights.push(`<circle class="dm-plate" cx="${f(hand[0])}" cy="${f(hand[1])}" r="${f(5.5*s)}"/>`);
     if(side===1) out += `<polyline class="dm-path" points="${Array.from({length:13},(_,i)=>{ const Q = poseAt(sc.poses, i/12); return pt(polar(polar(sh, 90-Q.arm, L.upper*s), 90-(Q.arm+(Q.bend??0)), L.fore*s)); }).join(" ")}"/>`;

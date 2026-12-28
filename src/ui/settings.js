@@ -1,7 +1,7 @@
 import { db, saveSettings, clearAll, importData, emitChange } from "../store.js";
 import { todayISO } from "../util.js";
 import { toast } from "./toast.js";
-import { exportTraining, importTraining, emitTraining } from "../training/store.js";
+import { exportTraining, importTraining, emitTraining, formatDbSteps, parseDbSteps, setDbSteps } from "../training/store.js";
 
 export function initSettings(){
   const sm=document.getElementById("settingsModal");
@@ -11,12 +11,20 @@ export function initSettings(){
     document.getElementById("s-gender").value=db.settings.gender||"";
     document.getElementById("s-birth").value=db.settings.birthYear||"";
     document.getElementById("s-name").value=db.settings.name||"";
+    document.getElementById("s-dbsteps").value=formatDbSteps();
     sm.classList.add("open");
   };
   document.getElementById("settingsCancel").onclick=()=>sm.classList.remove("open");
   sm.addEventListener("click", e=>{ if(e.target===sm) sm.classList.remove("open"); });
 
   document.getElementById("settingsSave").onclick=()=>{
+    const steps=document.getElementById("s-dbsteps").value;
+    if(steps!==formatDbSteps()){
+      const list=parseDbSteps(steps);
+      if(!list){ toast("Kurzhantel-Stufen bitte als Zahlen mit Komma getrennt eingeben"); document.getElementById("s-dbsteps").focus(); return; }
+      setDbSteps(list);
+      emitTraining();
+    }
     const h=parseFloat(document.getElementById("s-height").value.replace(",","."));
     db.settings.height=isNaN(h)?null:h;
     db.settings.gender=document.getElementById("s-gender").value;

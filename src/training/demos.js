@@ -107,16 +107,16 @@ export const DEMOS = {
     ]},
   },
   trizepsUeber: {
-    title: "Überkopf-Trizepsstrecken (sitzend)",
+    title: "Überkopf-Trizepsstrecken (einarmig, sitzend)",
     tempo: [1500, 1100],
     cues: [
-      "Sitzend mit Lehne, eine Kurzhantel mit beiden Händen am oberen Hantelteller greifen.",
-      "Oberarme zeigen nach oben und bleiben nah am Kopf, nur die Unterarme bewegen.",
-      "Hantel kontrolliert hinter den Kopf senken, bis die Ellbogen etwa 90° oder etwas mehr gebeugt sind.",
-      "Nach oben strecken, ohne die Ellbogen hart durchzudrücken. Rippen unten lassen, kein Hohlkreuz.",
-      "Bei Ellbogenschmerz Gewicht reduzieren.",
+      "Sitzend mit Lehne, eine Kurzhantel in einer Hand. Nur am Griff fassen, nicht an den Scheiben.",
+      "Der Oberarm zeigt nach oben und bleibt nah am Kopf, nur der Unterarm bewegt sich. Die freie Hand darf den Oberarm stützen.",
+      "Hantel kontrolliert hinter den Kopf senken, bis der Ellbogen etwa 90° oder etwas mehr gebeugt ist.",
+      "Nach oben strecken, ohne den Ellbogen hart durchzudrücken. Rippen unten lassen, kein Hohlkreuz.",
+      "Alle Wiederholungen mit einem Arm, dann wechseln. Bei Ellbogenschmerz Gewicht reduzieren.",
     ],
-    video: "Trizepsdrücken über Kopf Kurzhantel sitzend",
+    video: "Trizepsdrücken über Kopf Kurzhantel einarmig sitzend",
     scene: { view:"side", vb:VB_STAND, scale:.8, bar:"hand", plate:6, props:[floor, ...seatBench], poses:[
       { ...SEAT, a1:276, a2:128 },
       { ...SEAT, a1:274, a2:272 },
@@ -147,6 +147,21 @@ export const DEMOS = {
     ],
     video: "Reverse Flys Schrägbank Kurzhantel Technik",
     // Bewusst ohne Figur: Seitlich ist die Bewegung nicht darstellbar, von vorn liest sie sich wie Seitheben.
+  },
+  khcurl: {
+    title: "Kurzhantelcurls (sitzend)",
+    tempo: [1000, 1500],
+    cues: [
+      "Sitzend mit Lehne, Rücken bleibt angelehnt. In jeder Hand eine Hantel, Arme hängen neben dem Körper.",
+      "Ellbogen bleiben am Körper und wandern nicht nach vorn, nur die Unterarme bewegen sich.",
+      "Handflächen zeigen oben zur Schulter. Handgelenke gerade halten.",
+      "In 2 bis 3 Sekunden ablassen, bis die Arme fast gestreckt sind. Kein Schwung.",
+    ],
+    video: "Kurzhantel Curls sitzend Technik",
+    scene: { view:"side", vb:VB_STAND, scale:.8, bar:"hand", plate:6, props:[floor, ...seatBench], poses:[
+      { ...SEAT, a1:88, a2:74 },
+      { ...SEAT, a1:86, a2:-62 },
+    ]},
   },
   curl: {
     title: "Bizepscurls",
@@ -233,13 +248,14 @@ export const DEMOS = {
     title: "Seitheben",
     tempo: [1000, 1500],
     cues: [
-      "Aufrecht stehen, Ellbogen leicht gebeugt, Schultern unten lassen.",
+      "Aufrecht sitzend auf der Bank, Füße am Boden (stehend geht es genauso). Ellbogen leicht gebeugt, Schultern unten lassen.",
       "Arme seitlich bis knapp Schulterhöhe heben. Die Ellbogen führen, nicht die Hände.",
       "Kein Schwung aus dem Oberkörper. Lieber weniger Gewicht.",
       "In 2 bis 3 Sekunden ablassen.",
     ],
     video: "Seitheben Kurzhantel Technik",
-    scene: { view:"front", vb:VB_STAND, scale:.8, hipY:104, floor:FLOOR, props:[floor], poses:[
+    scene: { view:"front", seated:true, vb:VB_STAND, scale:.8, hipY:126, floor:FLOOR, props:[floor,
+      ["pad", 94, 133, 146, 133, 8], ["line", 100, 137, 100, FLOOR, 3], ["line", 140, 137, 140, FLOOR, 3]], poses:[
       { arm:9, bend:4 },
       { arm:84, bend:8 },
     ]},
@@ -303,7 +319,7 @@ export const DEMOS = {
 const norm = s => (s||"").toLowerCase().replace(/ä/g,"ae").replace(/ö/g,"oe").replace(/ü/g,"ue").replace(/ß/g,"ss").replace(/[^a-z]/g,"");
 // Spezifische Regeln zuerst: "Überkopf-Trizepsstrecken" darf nicht bei Schulterdrücken landen,
 // "Kurzhantelrudern" nicht bei Langhantelrudern, "Y-T-W auf der Schrägbank" nicht bei Schrägbankdrücken,
-// "Curl-up" nicht bei Bizepscurls.
+// "Curl-up" nicht bei Bizepscurls, "Kurzhantelcurls" nicht bei der stehenden Langhantel-Demo.
 const RULES = [
   [/hollow/, "hollow"],
   [/curlup|crunch/, "curlup"],
@@ -317,6 +333,7 @@ const RULES = [
   [/brustdehn|chest.*stretch/, "brustdehnung"],
   [/ueberkopf.*trizeps|trizeps.*ueberkopf|overhead.*tri/, "trizepsUeber"],
   [/kurzhantel.*rud|dumbbellrow|brustgestuetz/, "khrudern"],
+  [/kurzhantel.*curl|curl.*kurzhantel|dumbbellcurl|^khcurl/, "khcurl"],
   [/reversefl|reversebutterfly|reardelt/, "reversefly"],
   [/eng.*bank|bank.*eng|closegrip/, "engbank"],
   [/schraeg|incline/, "schraegbank"],

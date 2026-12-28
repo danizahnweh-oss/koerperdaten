@@ -82,7 +82,13 @@ Körpergewichtsübungen nutzen das zuletzt gemessene Körpergewicht.
 **Pläne:** Im Start-Bereich zwischen "Standard" und "Oberkörper-Fokus" umschalten. Jeder Plan
 behält eigene Gewichte und Tagesfolge; der Plan-Editor bearbeitet den aktiven Plan. Verlauf und
 Fortschritt laufen über alle Pläne weiter. Gewicht 0 = noch offen, dann keine Steigerung.
-Bei Kurzhantelübungen gilt das Gewicht pro Hantel.
+
+**Kurzhanteln:** Übungen mit dem Gerät „Kurzhantel“ (im Plan-Editor wählbar, im Code `equip:"kh"`)
+führen das Gewicht pro Hantel. − / + und die automatische Steigerung springen auf die nächste Stufe
+der Liste „Kurzhantel-Stufen“ in den Einstellungen, statt um einen festen Betrag. Auf der höchsten
+Stufe wird nicht gesteigert, dafür erscheint der Hinweis auf mehr Wiederholungen. Gewichte, die auf
+keiner Stufe liegen, werden auf die nächstliegende gesetzt (bei Gleichstand auf die leichtere). Die
+Liste ist in Export und Import enthalten.
 
 **Kurzprogramm-Tage:** Neben Krafttagen kennt ein Plan Kurzprogramme (z. B. Rumpf und
 Beweglichkeit im Oberkörper-Fokus am Dienstag und Donnerstag). Jede Übung hat eine Vorgabe als
@@ -101,7 +107,7 @@ den Block nicht. Kurzprogramm-Übungen und Reverse Flys zeigen nur Technikpunkte
 **Plan-Ergänzungen:** Die mitgelieferten Pläne werden nur einmal angelegt und liegen danach im
 Browser. Änderungen an einem schon gespeicherten Plan kommen über `PLAN_PATCHES` in `plans.js`.
 Ein Patch besteht aus Schritten (Übung einfügen, entfernen, ersetzen, Felder setzen, Tag einfügen)
-und läuft genau einmal. Gewichte und Verlauf bleibender Übungen ändern sich nicht; wer danach
+und läuft genau einmal. Startgewichte werden nur gesetzt, wenn noch keines eingetragen ist; Gewichte und Verlauf bleibender Übungen ändern sich nicht; wer danach
 etwas löscht, bekommt es nicht zurück. Neu angelegte Pläne haben den Zielzustand schon.
 
 **Pausentimer:** Nach jedem eingetragenen Satz startet unten ein Countdown (außer nach dem
