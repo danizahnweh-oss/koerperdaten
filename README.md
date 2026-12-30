@@ -3,7 +3,8 @@
 Persönliches Körperdaten-Tracking mit rotierender 3D-Hologramm-Figur. Misst Fortschritt
 Richtung Trainingsziele: Gewicht, Körperfett, Muskelmasse, Umfänge. Lücken werden im
 Hintergrund per Formel gefüllt (US-Navy-Körperfett, Lee-Muskelmasse, BMI, Fett-/Magermasse).
-Alle Daten bleiben lokal im Browser (localStorage), kein Server, kein Account.
+Die Daten liegen lokal im Browser (localStorage). Wer mag, meldet sich zusätzlich für den
+Abgleich zwischen mehreren Geräten an.
 
 ## Benutzen (fertige App)
 
@@ -115,6 +116,26 @@ letzten Satz der Einheit). Länge pro Übung im Plan einstellbar ("Pause (Sek.)"
 ohne Angabe 3:00 bei bis zu 6 Wdh., 2:00 bei bis zu 9, sonst 1:30. Am Ende Ton und, wo der
 Browser es kann, Vibration; der Bildschirm bleibt während der Pause an. Bei gesperrtem
 Handy kann eine Webseite nicht klingeln, der Timer zeigt danach aber die richtige Zeit.
+
+## Abgleich zwischen Geräten
+
+Oben auf **Abgleich** tippen und mit dem Kompass-Konto anmelden, einmal pro Gerät. Danach sind
+Messungen, Einheiten, Pläne und Einstellungen überall gleich. Der lokale Speicher bleibt die
+Arbeitskopie: Ohne Netz läuft alles weiter und wird später nachgeholt.
+
+- **Konflikte:** Je Datensatz (eine Messung, eine Einheit, ein Plan) gewinnt die spätere Änderung.
+- **Nur auf dem Gerät:** laufendes Training, Pausentimer, Ton.
+- **Erster Abgleich:** Bei Messungen am selben Datum gilt der Serverwert, Lücken füllt das Gerät. Je
+  Plan gilt die Fassung des Geräts, auf dem zuletzt danach trainiert wurde; Einheiten des anderen
+  werden über den Übungsnamen zugeordnet. Der Stand davor lässt sich im Abgleich-Dialog herunterladen.
+- **Löschen:** Einzelne Löschungen wandern mit. „Alle Daten löschen“ wirkt angemeldet auf allen
+  Geräten, abgemeldet nur hier (nach erneutem Anmelden kommen die Daten zurück).
+- **Adresse:** `dist/index.html` per Doppelklick und die Webadresse haben getrennte lokale Daten.
+
+Technik: `src/sync/` (`core.js` Logik, `local.js` Datensätze, `client.js` Login und Auslöser),
+Datenbank in `supabase/*.sql` (Supabase-Projekt „Kompass“, Tabelle `body_records`). Der Schlüssel in
+`config.js` ist öffentlich; den Schutz leisten Login und Zugriffsregeln. Nie einen Secret-Key eintragen.
+`npm test` prüft Zugriffsregeln und Abgleich gegen ein lokales PostgreSQL (PGlite).
 
 ## Daten sichern
 

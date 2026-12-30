@@ -23,6 +23,7 @@
       <button type="button" role="tab" id="tab-training" aria-controls="view-training" data-view="training">Training</button>
     </nav>
     <div class="toolbar">
+      <button class="btn ghost sync-btn" id="syncBtn" data-state="off"><span class="sync-dot" aria-hidden="true"></span><span id="syncLabel">Abgleich aus</span></button>
       <button class="btn ghost" id="settingsBtn">⚙ Einstellungen</button>
       <button class="btn ghost" id="exportBtn">↓ Export</button>
       <button class="btn ghost" id="importBtn">↑ Import</button>
@@ -144,6 +145,32 @@
       <button class="btn ghost" id="settingsCancel">Abbrechen</button>
       <button class="btn primary" id="settingsSave">Speichern</button>
     </div>
+  </div>
+</div>
+
+<div class="modal-bg" id="syncModal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="syncTitle">
+    <h3 id="syncTitle">Abgleich zwischen Geräten</h3>
+    <form id="syncLogin">
+      <p>Mit deinem Kompass-Konto anmelden. Messungen, Einheiten, Pläne und Einstellungen sind dann auf allen angemeldeten Geräten gleich. Beim ersten Mal werden die Daten dieses Geräts mit den vorhandenen zusammengeführt.</p>
+      <div class="field"><label for="sync-email">E-Mail</label><input type="email" id="sync-email" autocomplete="username" autocapitalize="none" spellcheck="false" required></div>
+      <div class="field"><label for="sync-pass">Passwort</label><input type="password" id="sync-pass" autocomplete="current-password" required></div>
+      <p class="sync-error" id="syncError" role="alert" hidden></p>
+      <div class="modal-actions">
+        <button type="button" class="btn ghost" data-close>Abbrechen</button>
+        <button type="submit" class="btn primary" id="syncSubmit">Anmelden</button>
+      </div>
+    </form>
+    <div id="syncInfo" hidden>
+      <p id="syncText" role="status"></p>
+      <p>Ein laufendes Training bleibt auf dem Gerät, bis du es abschließt. Nach dem Abmelden bleiben die Daten hier erhalten, werden aber nicht mehr abgeglichen.</p>
+      <div class="modal-actions">
+        <button type="button" class="btn ghost" id="syncLogout" style="margin-right:auto">Abmelden</button>
+        <button type="button" class="btn ghost" data-close>Schließen</button>
+        <button type="button" class="btn primary" id="syncNow">Jetzt abgleichen</button>
+      </div>
+    </div>
+    <button type="button" class="btn ghost sync-backup" id="syncBackup" hidden>↓ Stand vor dem ersten Abgleich</button>
   </div>
 </div>
 

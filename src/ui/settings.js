@@ -1,7 +1,18 @@
 import { db, saveSettings, clearAll, importData, emitChange } from "../store.js";
 import { todayISO } from "../util.js";
 import { toast } from "./toast.js";
+import { isSyncing } from "../sync/client.js";
 import { exportTraining, importTraining, emitTraining, formatDbSteps, parseDbSteps, setDbSteps } from "../training/store.js";
+
+export const exportPayload=()=>({app:"koerperdaten",version:2,exportedAt:new Date().toISOString(),settings:db.settings,entries:db.entries,training:exportTraining()});
+export function downloadJSON(payload, name){
+  const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json"});
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);
+  a.download=name;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
 
 export function initSettings(){
   const sm=document.getElementById("settingsModal");
@@ -38,8 +49,11 @@ export function initSettings(){
   };
 
   document.getElementById("clearAllBtn").onclick=()=>{
-    if(confirm("Wirklich ALLE Einträge unwiderruflich löschen? Tipp: vorher exportieren.")){
-      clearAll();
+    const everywhere=isSyncing();
+    if(confirm(everywhere
+      ? "Wirklich ALLE Messungen unwiderruflich löschen, auf ALLEN angemeldeten Geräten? Tipp: vorher exportieren. Nur auf diesem Gerät löschen: erst beim Abgleich abmelden."
+      : "Wirklich ALLE Einträge unwiderruflich löschen? Tipp: vorher exportieren.")){
+      clearAll(everywhere);
       sm.classList.remove("open");
       emitChange();
       toast("Alle Daten gelöscht");
@@ -48,13 +62,7 @@ export function initSettings(){
 
   // Export / Import
   document.getElementById("exportBtn").onclick=()=>{
-    const payload={app:"koerperdaten",version:2,exportedAt:new Date().toISOString(),settings:db.settings,entries:db.entries,training:exportTraining()};
-    const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json"});
-    const a=document.createElement("a");
-    a.href=URL.createObjectURL(blob);
-    a.download="koerperdaten-"+todayISO()+".json";
-    a.click();
-    URL.revokeObjectURL(a.href);
+    downloadJSON(exportPayload(), "koerperdaten-"+todayISO()+".json");
     toast("Daten exportiert");
   };
   document.getElementById("importBtn").onclick=()=>document.getElementById("importFile").click();

@@ -3,6 +3,7 @@
 // Wiederholungsbereichs UND sauber ausgeführt -> nächstes Mal +Steigerung,
 // bei Kurzhantelübungen die nächsthöhere Stufe der Kurzhantel-Stufen.
 import { STANDARD_ID, STANDARD_DAYS, ALT_PLANS, PLAN_PATCHES, DEFAULT_DB_STEPS } from "./plans.js";
+import { syncHooks } from "../sync/hooks.js";
 
 const TKEY = "koerperdaten.training.v1";
 
@@ -52,7 +53,10 @@ function withPlan(t){
 
 export function saveTraining(){
   try{ localStorage.setItem(TKEY, JSON.stringify(tdb)); }catch(e){ /* Speicher voll/gesperrt */ }
+  syncHooks.changed();
 }
+// Ein anderer Tab hat gespeichert: dessen Stand übernehmen, statt ihn später zu überschreiben.
+export function reloadTraining(){ Object.assign(tdb, load()); }
 
 export const uid = () => Math.random().toString(36).slice(2,10) + Date.now().toString(36).slice(-4);
 export const roundW = w => Math.round(w*4)/4;   // auf 0,25 kg
@@ -337,6 +341,7 @@ export function deleteSession(id){
     if(ex && ex.weight===r.planTo && isLatestFor(r.exId)) ex.weight = r.planFrom;
   });
   tdb.sessions = tdb.sessions.filter(x=>x.id!==id);
+  syncHooks.deleted("session", id);
   saveTraining();
 }
 
@@ -374,16 +379,17 @@ export function exerciseNames(){
 
 // ---------- Export / Import ----------
 export function exportTraining(){ return { plans:tdb.plans, planId:tdb.planId, sessions:tdb.sessions, patches:tdb.patches, dbSteps:tdb.dbSteps }; }
+const ownPatches = planId => PLAN_PATCHES.filter(pa=>pa.planId===planId).map(pa=>pa.id);
+// Plan einsetzen und seinen Ergänzungs-Stand übernehmen; fehlende zieht applyPatches() danach nach.
+function putPlan(p, done){
+  const i = tdb.plans.findIndex(x=>x.id===p.id), own = ownPatches(p.id);
+  if(i>=0) tdb.plans[i] = p; else tdb.plans.push(p);
+  tdb.patches = tdb.patches.filter(id=>!own.includes(id)).concat(own.filter(id=>done.includes(id)));
+}
 export function importTraining(t){
   if(!t || typeof t!=="object") return 0;
   const done = Array.isArray(t.patches) ? t.patches : [];   // ältere Sicherungen kennen keine Ergänzungen
-  readPlans(t).filter(p=>p.days.length).forEach(p=>{
-    const i = tdb.plans.findIndex(x=>x.id===p.id);
-    if(i>=0) tdb.plans[i] = p; else tdb.plans.push(p);
-    // Ergänzungs-Stand des importierten Plans übernehmen; fehlende werden gleich nachgezogen
-    const own = PLAN_PATCHES.filter(pa=>pa.planId===p.id).map(pa=>pa.id);
-    tdb.patches = tdb.patches.filter(id=>!own.includes(id)).concat(own.filter(id=>done.includes(id)));
-  });
+  readPlans(t).filter(p=>p.days.length).forEach(p=>putPlan(p, done));
   applyPatches();
   tdb.dbSteps = cleanSteps(t.dbSteps) || tdb.dbSteps;
   snapPlanWeights();
@@ -397,6 +403,80 @@ export function importTraining(t){
   }
   saveTraining();
   return n;
+}
+
+// ---------- Abgleich zwischen Geräten ----------
+// Laufende Einheit, Pausentimer und Ton bleiben auf dem Gerät.
+export function trainingRecords(){
+  return [
+    ...tdb.plans.map(p=>({ kind:"plan", id:p.id, data:{ ...p, patches:tdb.patches.filter(id=>ownPatches(p.id).includes(id)) } })),
+    ...tdb.sessions.map(s=>({ kind:"session", id:s.id, data:s })),
+    { kind:"setting", id:"training", data:{ planId:tdb.planId, dbSteps:tdb.dbSteps } },
+  ];
+}
+const validSession = s => !!s && typeof s.id==="string" && typeof s.date==="string" && Array.isArray(s.exercises);
+// Datensätze vom Server einsetzen. Gibt die Datensätze zurück, die nicht lesbar waren.
+export function applyTraining(rows){
+  const bad = [];
+  rows.forEach(r=>{
+    if(r.kind==="session"){
+      if(!r.deleted && !validSession(r.data)){ bad.push(r); return; }
+      tdb.sessions = tdb.sessions.filter(s=>s.id!==r.id);
+      if(!r.deleted) tdb.sessions.push(r.data);
+    }else if(r.kind==="plan"){
+      if(r.deleted || !validPlan(r.data)){ bad.push(r); return; }
+      const { patches, ...plan } = r.data;
+      putPlan(plan, Array.isArray(patches) ? patches : []);
+    }else if(r.kind==="setting" && !r.deleted){
+      tdb.dbSteps = cleanSteps(r.data.dbSteps) || tdb.dbSteps;
+      if(typeof r.data.planId==="string") tdb.planId = r.data.planId;
+    }
+  });
+  applyPatches();
+  snapPlanWeights();
+  saveTraining();
+  return bad;
+}
+
+// Erster Abgleich: Jedes Gerät hat dieselben Pläne mit eigenen, zufälligen Übungs-IDs angelegt.
+// Je Plan gilt die Fassung des Geräts, auf dem zuletzt danach trainiert wurde (dort stimmen die
+// Gewichte). Einheiten des anderen Geräts werden über Tag und Übungsname umgehängt.
+export function mergeTraining(rows){
+  const remote = rows.filter(r=>r.kind==="plan" && validPlan(r.data)).map(r=>r.data);
+  const remoteSessions = rows.filter(r=>r.kind==="session" && validSession(r.data)).map(r=>r.data);
+  const planOf = (s, plans) => s.planId || plans.find(p=>p.days.some(d=>d.id===s.dayId))?.id || STANDARD_ID;
+  const latest = (sessions, plans, id) => Math.max(0, ...sessions.filter(s=>planOf(s, plans)===id).map(s=>s.finishedAt||Date.parse(s.date)||0));
+  const localPlans = tdb.plans, localSessions = tdb.sessions;
+  const keep = [];
+  remote.forEach(rp=>{
+    const lp = localPlans.find(p=>p.id===rp.id);
+    if(!lp) return;
+    const localWins = latest(localSessions, localPlans, rp.id) > latest(remoteSessions, remote, rp.id);
+    if(localWins) keep.push(rp.id);
+    const remap = planMapper(localWins ? rp : lp, localWins ? lp : rp);
+    if(localWins) remoteSessions.filter(s=>planOf(s, remote)===rp.id).forEach(remap);
+    else [...localSessions, tdb.active].filter(s=>s && planOf(s, localPlans)===rp.id).forEach(remap);
+  });
+  const known = new Set(remoteSessions.map(s=>s.id));
+  tdb.sessions = [...remoteSessions, ...localSessions.filter(s=>!known.has(s.id))];
+  applyTraining(rows.filter(r=>r.kind==="setting" || (r.kind==="plan" && !keep.includes(r.id))));
+}
+function planMapper(from, to){
+  const days = {}, exs = {};
+  const all = to.days.flatMap(d=>d.exercises);
+  from.days.forEach(d=>{
+    const target = to.days.find(x=>normName(x.name)===normName(d.name));
+    if(target) days[d.id] = target.id;
+    d.exercises.forEach(e=>{
+      const same = x=>normName(x.name)===normName(e.name);
+      const hit = target?.exercises.find(same) || all.find(same);
+      if(hit) exs[e.id] = hit.id;
+    });
+  });
+  return s=>{
+    s.dayId = days[s.dayId] || s.dayId;
+    s.exercises.forEach(r=>{ r.exId = exs[r.exId] || r.exId; });
+  };
 }
 
 seedPlans();

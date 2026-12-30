@@ -1,5 +1,7 @@
 // Zentraler Zustand + localStorage-Persistenz.
 // Schlüssel sind identisch zur v1-App, damit bestehende Daten erhalten bleiben.
+import { syncHooks } from "./sync/hooks.js";
+
 const KEY = "koerperdaten.v1";
 const SKEY = "koerperdaten.settings.v1";
 
@@ -26,8 +28,10 @@ function loadSettings(){
   }catch(e){ return def; }
 }
 
-export function saveEntries(){ localStorage.setItem(KEY, JSON.stringify(db.entries)); }
-export function saveSettings(){ localStorage.setItem(SKEY, JSON.stringify(db.settings)); }
+export function saveEntries(){ localStorage.setItem(KEY, JSON.stringify(db.entries)); syncHooks.changed(); }
+export function saveSettings(){ localStorage.setItem(SKEY, JSON.stringify(db.settings)); syncHooks.changed(); }
+// Ein anderer Tab hat gespeichert: dessen Stand übernehmen, statt ihn später zu überschreiben.
+export function reloadStore(){ db.entries = loadEntries(); Object.assign(db.settings, loadSettings()); }
 
 export function emitChange(){ bus.dispatchEvent(new Event("change")); }
 export function selectMetric(id){
@@ -44,9 +48,12 @@ export function upsertEntry(entry){
 }
 export function deleteEntry(date){
   db.entries = db.entries.filter(e=>e.date!==date);
+  syncHooks.deleted("entry", date);
   saveEntries();
 }
-export function clearAll(){
+// everywhere: Löschung auch an die anderen Geräte weitergeben (nur bei aktivem Abgleich)
+export function clearAll(everywhere=false){
+  if(everywhere) db.entries.forEach(e=>syncHooks.deleted("entry", e.date));
   db.entries = [];
   saveEntries();
 }

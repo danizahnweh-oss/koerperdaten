@@ -58,6 +58,13 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;ma
 h1{font-size:20px;margin:0;letter-spacing:.2px;font-weight:600}
 .sub{color:var(--muted);font-size:13px;margin-top:1px}
 .toolbar{display:flex;gap:8px;flex-wrap:wrap}
+.sync-dot{width:8px;height:8px;border-radius:50%;background:var(--muted);flex:none}
+.sync-btn[data-state="ok"] .sync-dot{background:var(--good)}
+.sync-btn[data-state="busy"] .sync-dot{background:var(--accent)}
+.sync-btn[data-state="wait"] .sync-dot{background:var(--z-amber)}
+.sync-btn[data-state="error"] .sync-dot{background:var(--bad)}
+.modal p.sync-error{color:var(--bad)}
+.sync-backup{width:100%;justify-content:center;margin-top:12px}
 
 /* ================= Buttons ================= */
 button{font-family:inherit;cursor:pointer;border:none}
@@ -471,6 +478,12 @@ body.has-rest .toast{bottom:calc(150px + env(safe-area-inset-bottom))}
   h1{font-size:18px}
   .viewer{min-height:420px}
   .ring-label{max-width:104px}
+}
+
+/* Touch-Geräte jeder Breite, auch Tablet quer */
+@media (pointer:coarse){
+  .btn,.field input,.field select{min-height:44px}
+  .field input,.field select,.field textarea{font-size:16px}
 }
 
 @media (prefers-reduced-motion: reduce){
